@@ -16,14 +16,22 @@
   },
   "keywords": [
     "leang-talk",
+    "Leang-Talk",
     "nol-chhonleang",
+    "nolchhonleang",
     "Nol Chhonleang",
     "webrtc",
     "video-chat",
     "avatar",
+    "face-tracking",
     "mediapipe",
     "react",
-    "face-tracking"
+    "typescript",
+    "vite",
+    "capacitor",
+    "android",
+    "websocket",
+    "open-source"
   ],
   "license": "MIT",
   "private": true,

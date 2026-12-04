@@ -2,14 +2,22 @@
 
 # Leang-Talk
 
-### Real-time avatar video chat
+### Real-time avatar video chat by Nol Chhonleang
 
-Created by **[Nol Chhonleang](https://github.com/nolchhonleang)**
+**Author:** [Nol Chhonleang](https://github.com/nolchhonleang) · **GitHub:** [@nolchhonleang](https://github.com/nolchhonleang)
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-leang--talk.onrender.com-0ea5e9?style=for-the-badge&logo=render&logoColor=white)](https://leang-talk.onrender.com)
 [![GitHub](https://img.shields.io/badge/GitHub-nolchhonleang%2FLeang--Talk-181717?style=for-the-badge&logo=github)](https://github.com/nolchhonleang/Leang-Talk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 [![Author](https://img.shields.io/badge/Author-Nol%20Chhonleang-0284c7?style=for-the-badge)](https://github.com/nolchhonleang)
+[![Version](https://img.shields.io/badge/Version-1.0.0-green?style=for-the-badge)](https://github.com/nolchhonleang/Leang-Talk/releases)
+
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)](https://vitejs.dev)
+[![WebRTC](https://img.shields.io/badge/WebRTC-Ready-333?logo=webrtc&logoColor=white)](https://webrtc.org)
+[![MediaPipe](https://img.shields.io/badge/MediaPipe-Face%20Tracking-0097A7)](https://developers.google.com/mediapipe)
+[![Capacitor](https://img.shields.io/badge/Capacitor-Android-119EFF?logo=capacitor&logoColor=white)](https://capacitorjs.com)
 
 [Live Demo](https://leang-talk.onrender.com) · [Report Bug](https://github.com/nolchhonleang/Leang-Talk/issues) · [Request Feature](https://github.com/nolchhonleang/Leang-Talk/issues)
 
@@ -17,13 +25,23 @@ Created by **[Nol Chhonleang](https://github.com/nolchhonleang)**
 
 ---
 
+## Tags
+
+`Nol Chhonleang` · `nol-chhonleang` · `Leang-Talk` · `leang-talk` · `WebRTC` · `video-chat` · `avatar` · `face-tracking` · `MediaPipe` · `React` · `TypeScript` · `Vite` · `Capacitor` · `Android` · `WebSocket` · `open-source`
+
+Topics on GitHub:  
+[`nol-chhonleang`](https://github.com/topics/nol-chhonleang) · [`leang-talk`](https://github.com/topics/leang-talk) · [`webrtc`](https://github.com/topics/webrtc) · [`video-chat`](https://github.com/topics/video-chat) · [`face-tracking`](https://github.com/topics/face-tracking) · [`mediapipe`](https://github.com/topics/mediapipe) · [`react`](https://github.com/topics/react) · [`typescript`](https://github.com/topics/typescript)
+
+---
+
 ## Overview
 
-**Leang-Talk** is a browser-based video meeting app with face-tracked animal avatars. Create a room, share a link, and join from any modern device — no install required for the web app.
+**Leang-Talk** is a browser-based video meeting app with face-tracked animal avatars, created by **Nol Chhonleang**. Create a room, share a link, and join from any modern device — no install required for the web app.
 
 | | |
 |---|---|
-| **Author** | [Nol Chhonleang](https://github.com/nolchhonleang) |
+| **Author** | [Nol Chhonleang](https://github.com/nolchhonleang) (`@nolchhonleang`) |
+| **Project** | [Leang-Talk](https://github.com/nolchhonleang/Leang-Talk) |
 | **Live** | [leang-talk.onrender.com](https://leang-talk.onrender.com) |
 | **License** | [MIT](LICENSE) |
 | **Stack** | React 19 · TypeScript · Vite · WebRTC · MediaPipe · Capacitor |
@@ -190,11 +208,17 @@ Leang-Talk/
 
 <div align="center">
 
-**Nol Chhonleang**
+### Nol Chhonleang
 
-[GitHub](https://github.com/nolchhonleang) · [Leang-Talk](https://github.com/nolchhonleang/Leang-Talk) · [Live Demo](https://leang-talk.onrender.com)
+Software developer · Creator of **Leang-Talk**
 
-If this project helps you, consider starring the repository — it helps others find **Nol Chhonleang** and Leang-Talk.
+[![GitHub](https://img.shields.io/badge/GitHub-nolchhonleang-181717?style=for-the-badge&logo=github)](https://github.com/nolchhonleang)
+[![Leang-Talk](https://img.shields.io/badge/Project-Leang--Talk-0ea5e9?style=for-the-badge)](https://github.com/nolchhonleang/Leang-Talk)
+[![Demo](https://img.shields.io/badge/Demo-Online-22c55e?style=for-the-badge)](https://leang-talk.onrender.com)
+
+Search tags: **Nol Chhonleang** · **nolchhonleang** · **Leang-Talk**
+
+If this project helps you, star the repository — it helps others discover **Nol Chhonleang** and Leang-Talk.
 
 </div>
 
@@ -202,6 +226,8 @@ If this project helps you, consider starring the repository — it helps others 
 
 ## License
 
-This project is licensed under the **MIT License** © [Nol Chhonleang](https://github.com/nolchhonleang).
+This project is licensed under the **MIT License**.
 
-See [LICENSE](LICENSE) for details.
+Copyright © 2026 [Nol Chhonleang](https://github.com/nolchhonleang)
+
+See [LICENSE](LICENSE) for full terms.
