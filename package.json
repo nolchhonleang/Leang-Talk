@@ -1,35 +1,72 @@
 {
   "name": "leang-talk",
   "version": "1.0.0",
-  "description": "A modern video chat application with real-time avatar customization and face tracking",
-  "author": "Nol Chhonleang",
+  "description": "Leang-Talk by Nol Chhonleang — real-time avatar video chat with face tracking and WebRTC",
+  "author": {
+    "name": "Nol Chhonleang",
+    "url": "https://github.com/nolchhonleang"
+  },
+  "homepage": "https://leang-talk.onrender.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nolchhonleang/Leang-Talk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/nolchhonleang/Leang-Talk/issues"
+  },
+  "keywords": [
+    "leang-talk",
+    "nol-chhonleang",
+    "Nol Chhonleang",
+    "webrtc",
+    "video-chat",
+    "avatar",
+    "mediapipe",
+    "react",
+    "face-tracking"
+  ],
   "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "concurrently -n vite,ws -c cyan,magenta \"vite\" \"node server.js\"",
     "build": "vite build",
-    "preview": "vite preview",
+    "preview": "npm run build && node server.js",
     "server": "node server.js",
     "start": "node server.js",
-    "build-and-serve": "npm run build && npm start"
+    "build-and-serve": "npm run build && npm start",
+    "typecheck": "tsc --noEmit",
+    "build:mobile": "vite build",
+    "mobile:sync": "npm run build:mobile && npx cap sync android",
+    "mobile:open": "npx cap open android",
+    "mobile:run": "npm run mobile:sync && npx cap run android",
+    "mobile:assets": "npx @capacitor/assets generate --androidProject mobile/android --iconBackgroundColor \"#f0f9ff\" --iconBackgroundColorDark \"#0f172a\" --splashBackgroundColor \"#f0f9ff\" --splashBackgroundColorDark \"#0f172a\" --android --assetPath mobile/assets"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   },
   "dependencies": {
-    "react": "^19.2.3",
-    "framer-motion": "^11.0.0",
-    "zustand": "4.4.7",
-    "clsx": "2.0.0",
-    "tailwind-merge": "2.1.0",
-    "react-dom": "^19.2.3",
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/splash-screen": "^8.0.0",
+    "@capacitor/status-bar": "^8.0.0",
     "@heroicons/react": "^2.2.0",
-    "ws": "^8.14.0",
+    "@mediapipe/tasks-vision": "^0.10.18",
+    "clsx": "2.0.0",
     "express": "^4.18.0",
-    "vite": "^6.2.0"
+    "framer-motion": "^11.0.0",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "vite": "^6.2.0",
+    "ws": "^8.14.0",
+    "zustand": "4.4.7"
   },
   "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^8.0.0",
     "@types/node": "^22.14.0",
     "@vitejs/plugin-react": "^5.0.0",
-    "typescript": "~5.8.2",
-    "concurrently": "^8.2.0"
+    "concurrently": "^8.2.0",
+    "typescript": "~5.8.2"
   }
 }

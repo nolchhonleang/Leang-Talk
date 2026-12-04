@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useStore } from '../store/useStore';
 import { AvatarStyle, AvatarConfig, UserSettings } from '../types';
-import { useFaceLandmarker } from '../hooks/useFaceLandmarker';
-import { drawAvatar, drawStaticAvatar } from '../utils/avatarRenderer';
+import { AVATAR_CATALOG } from '../utils/avatarCatalog';
+import { useFaceLandmarker, createVideoTimestampSource } from '../hooks/useFaceLandmarker';
+import { renderAvatarFrame } from '../utils/renderAvatarFrame';
 import { motion, AnimatePresence } from 'framer-motion';
 import { clsx } from 'clsx';
 import { 
@@ -15,7 +16,8 @@ import {
 } from '@heroicons/react/24/outline';
 
 interface WelcomeScreenProps {
-  onJoin: (settings: UserSettings) => void;
+  onJoin: (settings: UserSettings, roomId: string) => void;
+  initialRoomId?: string | null;
 }
 
 // Redesigned Logo: Modern "Face in Chat Bubble"
@@ -38,7 +40,7 @@ const Logo = () => (
     </div>
 );
 
-const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onJoin }) => {
+const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onJoin, initialRoomId }) => {
   const { setUser, setRoomId, user: savedUser, setTheme } = useStore();
   
   // Local State
@@ -61,10 +63,12 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onJoin }) => {
   const [isDarkMode, setIsDarkMode] = useState(false);
 
   // MediaPipe Preview
-  const { landmarker, isLoading } = useFaceLandmarker({});
+  const { landmarker, isLoading, error: landmarkerError } = useFaceLandmarker();
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rafRef = useRef<number | null>(null);
+  const getTimestamp = useRef(createVideoTimestampSource());
+  const [isTracking, setIsTracking] = useState(false);
 
   // --- Content Lists ---
   const ALL_COLORS = [
@@ -87,31 +91,13 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onJoin }) => {
       'mustache', 'bowtie', 'beanie', 'earrings', 'visor'
   ];
 
-  const getAvatarEmoji = (style: AvatarStyle) => {
-      switch(style) {
-          case AvatarStyle.CAT: return '🐱';
-          case AvatarStyle.DOG: return '🐶';
-          case AvatarStyle.FOX: return '🦊';
-          case AvatarStyle.RABBIT: return '🐰';
-          case AvatarStyle.BEAR: return '🐻';
-          case AvatarStyle.PANDA: return '🐼';
-          case AvatarStyle.UNICORN: return '🦄';
-          case AvatarStyle.KOALA: return '🐨';
-          case AvatarStyle.TIGER: return '🐯';
-          case AvatarStyle.LION: return '🦁';
-          case AvatarStyle.PIG: return '🐷';
-          default: return '🙂';
-      }
-  };
-
   // Initialize
   useEffect(() => {
-      const hash = window.location.hash.replace('#', '');
-      if (hash) {
+      const hashRoom = initialRoomId || window.location.hash.replace(/^#\/?/, '').trim();
+      if (hashRoom) {
           setJoinMode('join');
-          setRoomCode(hash);
+          setRoomCode(hashRoom);
       } else {
-          // Default to create mode for instant meetings
           setJoinMode('create');
       }
       
@@ -121,7 +107,7 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onJoin }) => {
       
       if (savedUser?.displayName) setName(savedUser.displayName);
       if (savedUser?.avatarConfig) setConfig(savedUser.avatarConfig);
-  }, [savedUser]);
+  }, [savedUser, initialRoomId]);
 
   // Start Preview
   useEffect(() => {
@@ -140,6 +126,14 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onJoin }) => {
 
            if (videoRef.current) {
                videoRef.current.srcObject = mediaStream;
+               videoRef.current.onloadedmetadata = () => {
+                 if (videoRef.current && canvasRef.current) {
+                   const w = videoRef.current.videoWidth || 640;
+                   const h = videoRef.current.videoHeight || 480;
+                   canvasRef.current.width = w;
+                   canvasRef.current.height = h;
+                 }
+               };
                try {
                    await videoRef.current.play();
                } catch (e: any) {
@@ -162,29 +156,30 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onJoin }) => {
     }
   }, []);
 
-  // Render Loop
+  // Render Loop — live camera + face-tracked avatar
   useEffect(() => {
+      let tracking = false;
       const loop = () => {
           if (canvasRef.current && videoRef.current) {
               const ctx = canvasRef.current.getContext('2d');
               const video = videoRef.current;
-              
-              if (video.readyState >= 2 && ctx) {
-                 const startTime = performance.now();
-                 let result = null;
-                 if (landmarker) result = landmarker.detectForVideo(video, startTime);
 
-                 if (result && result.faceLandmarks.length > 0) {
-                     drawAvatar(
-                        ctx, 
-                        result.faceLandmarks[0], 
-                        result.faceBlendshapes, 
-                        config, 
-                        canvasRef.current.width, 
-                        canvasRef.current.height
-                     );
-                 } else {
-                     drawStaticAvatar(ctx, config, canvasRef.current.width, canvasRef.current.height);
+              if (ctx && video.readyState >= 2) {
+                 const w = canvasRef.current.width;
+                 const h = canvasRef.current.height;
+                 const tracked = renderAvatarFrame(
+                   ctx,
+                   video,
+                   landmarker,
+                   config,
+                   w,
+                   h,
+                   getTimestamp.current(),
+                   { showCameraBackground: true }
+                 );
+                 if (tracked !== tracking) {
+                   tracking = tracked;
+                   setIsTracking(tracked);
                  }
               }
           }
@@ -230,21 +225,24 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onJoin }) => {
 
     setUser(newUser);
     setRoomId(finalRoomId);
-    window.location.hash = '/' + finalRoomId;
-    
-    onJoin(newUser);
+
+    onJoin(newUser, finalRoomId);
   };
 
   // Filter Logic
-  const filteredStyles = Object.values(AvatarStyle).filter(s => s.toLowerCase().includes(searchTerm.toLowerCase()));
+  const filteredAvatars = AVATAR_CATALOG.filter(
+    (a) =>
+      a.label.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      a.style.toLowerCase().includes(searchTerm.toLowerCase())
+  );
   const filteredColors = ALL_COLORS.filter(c => c.name.toLowerCase().includes(searchTerm.toLowerCase()));
   const filteredGear = ALL_GEAR.filter(g => g.toLowerCase().includes(searchTerm.toLowerCase()));
 
   return (
-    <div className="h-[100dvh] bg-brand-50 dark:bg-slate-950 flex flex-col items-center justify-center p-3 sm:p-4 transition-colors duration-300 font-sans overflow-hidden">
+    <div className="welcome-page bg-brand-50 dark:bg-slate-950 flex flex-col items-center justify-center p-1.5 xs:p-2 sm:p-4 px-safe pt-safe pb-safe transition-colors duration-300 font-sans overflow-y-auto lg:overflow-hidden">
       
       {/* Theme Toggle */}
-      <div className="absolute top-4 right-4 z-50">
+      <div className="absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] z-50">
           <button 
             onClick={toggleTheme}
             className="p-2 sm:p-3 rounded-full bg-white dark:bg-slate-800 shadow-lg text-slate-800 dark:text-yellow-400 hover:scale-110 transition-transform"
@@ -256,23 +254,23 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onJoin }) => {
       <motion.div 
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="w-full max-w-6xl bg-white dark:bg-slate-800 rounded-[2rem] md:rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col lg:flex-row h-full max-h-[100dvh] lg:h-auto lg:min-h-[700px] border-4 md:border-8 border-white dark:border-slate-700"
+        className="welcome-card w-full max-w-6xl bg-white dark:bg-slate-800 rounded-xl sm:rounded-2xl md:rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col lg:flex-row h-auto min-h-0 lg:min-h-[700px] border-2 sm:border-4 md:border-8 border-white dark:border-slate-700 my-auto"
       >
         
         {/* LEFT: Avatar Customizer & Preview */}
-        <div className="w-full lg:w-5/12 p-4 md:p-8 flex flex-col bg-brand-50/50 dark:bg-slate-900/50 relative border-b lg:border-b-0 lg:border-r border-slate-100 dark:border-slate-700 flex-shrink-0">
+        <div className="welcome-preview-panel w-full lg:w-5/12 p-3 sm:p-4 md:p-8 flex flex-col bg-brand-50/50 dark:bg-slate-900/50 relative border-b lg:border-b-0 lg:border-r border-slate-100 dark:border-slate-700">
            <div className="mb-2 sm:mb-4 z-10 flex flex-col items-center lg:items-start text-center lg:text-left">
                <div className="flex items-center gap-2 mb-2">
                    <Logo />
-                   <h1 className="text-3xl md:text-4xl font-display font-bold text-slate-800 dark:text-white">
+                   <h1 className="welcome-title text-2xl sm:text-3xl md:text-4xl font-display font-bold text-slate-800 dark:text-white">
                        Leang-Talk
                    </h1>
                </div>
-               <p className="text-slate-500 dark:text-slate-400 text-xs md:text-base">Your face, but cuter! (And Private)</p>
+               <p className="text-slate-500 dark:text-slate-400 text-xs md:text-base">23 animals · face-tracked avatars</p>
            </div>
 
            {/* Preview Box */}
-           <div className="relative aspect-square w-48 sm:w-64 lg:w-full lg:max-w-md mx-auto rounded-3xl overflow-hidden bg-white shadow-inner mb-4 sm:mb-6 border-4 border-brand-100 dark:border-slate-600 z-10 group">
+           <div className="welcome-preview-box relative aspect-square mx-auto rounded-2xl sm:rounded-3xl overflow-hidden bg-white shadow-inner mb-4 sm:mb-6 border-4 border-brand-100 dark:border-slate-600 z-10 group">
                <video ref={videoRef} className="absolute inset-0 opacity-0 pointer-events-none" autoPlay muted playsInline />
                <canvas ref={canvasRef} width={600} height={600} className="w-full h-full object-cover transform scale-x-[-1]" />
                
@@ -280,8 +278,21 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onJoin }) => {
                    <div className="absolute inset-0 flex items-center justify-center bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm z-10">
                        <div className="flex flex-col items-center">
                            <SparklesIcon className="w-8 h-8 text-brand-500 animate-spin" />
-                           <span className="text-sm font-bold text-brand-600 mt-2">Loading...</span>
+                           <span className="text-sm font-bold text-brand-600 mt-2">Loading face tracking...</span>
                        </div>
+                   </div>
+               )}
+
+               {landmarkerError && !camError && (
+                   <div className="absolute bottom-2 left-2 right-2 z-10 px-2 py-1.5 bg-amber-100 dark:bg-amber-900/80 text-amber-800 dark:text-amber-200 text-[10px] rounded-lg text-center">
+                       {landmarkerError} — static avatar only
+                   </div>
+               )}
+
+               {isTracking && !camError && !isLoading && (
+                   <div className="absolute top-2 right-2 z-10 flex items-center gap-1.5 px-2 py-1 bg-green-500/90 text-white text-[10px] font-bold rounded-full">
+                       <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse" />
+                       Live
                    </div>
                )}
 
@@ -307,16 +318,24 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onJoin }) => {
 
             {/* Footer Credit (Desktop) */}
             <div className="hidden lg:block mt-auto pt-4 text-xs text-slate-400 dark:text-slate-500 font-medium">
-               Designed & Developed by <span className="text-brand-600 dark:text-brand-400">Nol Chhonleang</span>
+               Designed & Developed by{' '}
+               <a
+                 href="https://github.com/nolchhonleang"
+                 target="_blank"
+                 rel="noopener noreferrer"
+                 className="text-brand-600 dark:text-brand-400 hover:underline"
+               >
+                 Nol Chhonleang
+               </a>
             </div>
         </div>
 
         {/* RIGHT: Controls */}
-        <div className="w-full lg:w-7/12 p-4 md:p-8 bg-white dark:bg-slate-800 flex flex-col h-full overflow-hidden relative">
+        <div className="welcome-controls-panel w-full lg:w-7/12 p-3 sm:p-4 md:p-8 bg-white dark:bg-slate-800 flex flex-col min-h-[min(55vh,520px)] lg:min-h-0 overflow-hidden relative">
             
             {/* Customization Tabs + Search Toggle */}
             <div className="flex items-center gap-2 mb-4">
-                <div className="flex-1 flex gap-2 bg-slate-100 dark:bg-slate-700 p-1 rounded-2xl overflow-x-auto no-scrollbar">
+                <div className="flex-1 flex gap-1 sm:gap-2 bg-slate-100 dark:bg-slate-700 p-1 rounded-xl sm:rounded-2xl overflow-x-auto no-scrollbar min-w-0">
                     {[
                         { id: 'style', icon: FaceSmileIcon, label: 'Avatar' },
                         { id: 'color', icon: SwatchIcon, label: 'Color' },
@@ -326,7 +345,7 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onJoin }) => {
                             key={tab.id}
                             onClick={() => { setActiveTab(tab.id as any); setShowSearch(false); setSearchTerm(''); }}
                             className={clsx(
-                                "flex-1 flex items-center justify-center gap-2 py-2 sm:py-3 rounded-xl transition-all font-bold text-xs sm:text-sm whitespace-nowrap px-2 sm:px-4",
+                                "flex-1 flex items-center justify-center gap-1 sm:gap-2 py-2 sm:py-2.5 rounded-lg sm:rounded-xl transition-all font-bold text-[10px] xs:text-xs sm:text-sm whitespace-nowrap px-1.5 xs:px-2 sm:px-4 min-w-0",
                                 activeTab === tab.id 
                                     ? "bg-white dark:bg-slate-600 shadow-md text-brand-600 dark:text-white" 
                                     : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
@@ -374,24 +393,25 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onJoin }) => {
             </AnimatePresence>
 
             {/* Content Grid - Added pb-36 to allow scrolling past tall sticky footer */}
-            <div className="flex-1 overflow-y-auto custom-scroll pr-2 mb-0 min-h-0 pb-36 lg:pb-0">
+            <div className="welcome-scroll-content flex-1 overflow-y-auto custom-scroll pr-1 sm:pr-2 mb-0 min-h-0 pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
                 {activeTab === 'style' && (
-                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2 sm:gap-3">
-                        {filteredStyles.map((style) => (
+                    <div className="grid grid-cols-3 xs:grid-cols-4 sm:grid-cols-5 md:grid-cols-6 gap-1.5 xs:gap-2 sm:gap-2.5">
+                        {filteredAvatars.map((avatar) => (
                             <button
-                                key={style}
-                                onClick={() => setConfig({ ...config, style })}
+                                key={avatar.style}
+                                type="button"
+                                onClick={() => setConfig({ ...config, style: avatar.style })}
                                 className={clsx(
-                                    "aspect-square rounded-2xl border-2 flex flex-col items-center justify-center transition-all p-2",
-                                    config.style === style 
-                                        ? "border-brand-500 bg-brand-50 dark:bg-brand-900/20" 
-                                        : "border-slate-100 dark:border-slate-700 hover:border-brand-200"
+                                    "aspect-[4/5] rounded-xl sm:rounded-2xl border-2 flex flex-col items-center justify-center gap-0.5 transition-all p-1.5 sm:p-2 touch-target",
+                                    config.style === avatar.style
+                                        ? "border-brand-500 bg-brand-50 dark:bg-brand-900/30 ring-2 ring-brand-400/40 scale-[1.02]"
+                                        : "border-slate-100 dark:border-slate-700 hover:border-brand-300 hover:bg-brand-50/50 dark:hover:bg-slate-700/50"
                                 )}
                             >
-                                <span className="text-2xl sm:text-3xl capitalize mb-1">
-                                    {getAvatarEmoji(style)}
+                                <span className="text-xl sm:text-2xl leading-none" aria-hidden>{avatar.emoji}</span>
+                                <span className="text-[9px] sm:text-[10px] font-bold text-slate-600 dark:text-slate-300 truncate w-full text-center leading-tight">
+                                    {avatar.label}
                                 </span>
-                                <span className="text-[10px] sm:text-xs font-bold text-slate-500 dark:text-slate-400 uppercase truncate w-full text-center">{style}</span>
                             </button>
                         ))}
                     </div>
@@ -443,19 +463,19 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onJoin }) => {
             </div>
 
             {/* JOIN / CREATE TABS - Sticky Bottom with Blur */}
-            <div className="absolute bottom-0 left-0 right-0 p-4 md:p-8 border-t border-slate-100 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md z-20">
+            <div className="welcome-sticky-footer absolute bottom-0 left-0 right-0 p-3 sm:p-4 md:p-8 pb-safe border-t border-slate-100 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md z-20">
                 <div className="flex gap-4 sm:gap-6 mb-3 sm:mb-4">
                     <button
                         onClick={() => setJoinMode('create')}
                         className={clsx("pb-1 font-bold transition-colors border-b-2 text-sm sm:text-base flex-1 text-center", joinMode === 'create' ? "border-brand-500 text-brand-600" : "border-transparent text-slate-400")}
                     >
-                        Start Instant Meeting
+                        <span class="hidden xs:inline">Start Instant Meeting</span><span class="xs:hidden">Create</span>
                     </button>
                     <button
                         onClick={() => setJoinMode('join')}
                         className={clsx("pb-1 font-bold transition-colors border-b-2 text-sm sm:text-base flex-1 text-center", joinMode === 'join' ? "border-brand-500 text-brand-600" : "border-transparent text-slate-400")}
                     >
-                        Join with Code
+                        <span class="hidden xs:inline">Join with Code</span><span class="xs:hidden">Join</span>
                     </button>
                 </div>
 
@@ -497,7 +517,15 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onJoin }) => {
                 
                 {/* Footer Credit (Mobile) */}
                 <div className="lg:hidden mt-4 text-center text-[10px] text-slate-400 dark:text-slate-500">
-                    Created by <span className="font-bold text-brand-600 dark:text-brand-400">Nol Chhonleang</span>
+                    Created by{' '}
+                    <a
+                      href="https://github.com/nolchhonleang"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-brand-600 dark:text-brand-400 hover:underline"
+                    >
+                      Nol Chhonleang
+                    </a>
                 </div>
             </div>
 

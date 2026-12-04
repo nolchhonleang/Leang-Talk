@@ -9,7 +9,19 @@ export enum AvatarStyle {
   KOALA = 'koala',
   TIGER = 'tiger',
   LION = 'lion',
-  PIG = 'pig'
+  PIG = 'pig',
+  OWL = 'owl',
+  PENGUIN = 'penguin',
+  FROG = 'frog',
+  DRAGON = 'dragon',
+  MONKEY = 'monkey',
+  WOLF = 'wolf',
+  DEER = 'deer',
+  COW = 'cow',
+  SHEEP = 'sheep',
+  HAMSTER = 'hamster',
+  ELEPHANT = 'elephant',
+  DUCK = 'duck',
 }
 
 export interface AvatarConfig {
@@ -58,8 +70,8 @@ export interface SignalMessage {
   senderId: string;
   targetId?: string;
   payload?: any;
-  timestamp?: number; // Add timestamp for security
-  roomId?: string; // Add roomId for proper routing
+  timestamp?: number;
+  roomId?: string;
 }
 
 export interface FaceLandmarkerResult {

@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store/useStore';
-import { UserSettings, PeerData } from '../types';
-import { useFaceLandmarker } from '../hooks/useFaceLandmarker';
+import { UserSettings } from '../types';
 import { useWebRTC } from '../hooks/useWebRTC';
-import { drawAvatar, drawStaticAvatar } from '../utils/avatarRenderer';
+import { useFaceLandmarker, createVideoTimestampSource } from '../hooks/useFaceLandmarker';
+import { renderAvatarFrame } from '../utils/renderAvatarFrame';
+import { getMeetingLink, shareMeetingLink } from '../utils/meetingLink';
+import { gridContainerClass } from '../utils/videoGrid';
 import { motion, AnimatePresence } from 'framer-motion';
 import { clsx } from 'clsx';
 import { 
@@ -71,7 +73,8 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
     const chatEndRef = useRef<HTMLDivElement>(null);
     
     // Logic
-    const { landmarker } = useFaceLandmarker({});
+    const { landmarker } = useFaceLandmarker();
+    const getTimestamp = useRef(createVideoTimestampSource());
     const [localStream, setLocalStream] = useState<MediaStream | null>(null);
     const [sourceStream, setSourceStream] = useState<MediaStream | null>(null);
     const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
@@ -85,13 +88,20 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
     const joinAudioRef = useRef(new Audio(JOIN_SOUND));
     const chatAudioRef = useRef(new Audio(CHAT_SOUND));
 
-    const copyMeetingLink = () => {
-        const meetingLink = `${window.location.origin}${window.location.pathname}#${roomId}`;
-        navigator.clipboard.writeText(meetingLink).then(() => {
+    const meetingLink = getMeetingLink(roomId);
+
+    const inviteOthers = async () => {
+        const result = await shareMeetingLink(roomId, user.displayName);
+        if (result === 'shared') {
+            setCopied(true);
+            addToast('Invite sent!', 'info');
+        } else if (result === 'copied') {
+            setCopied(true);
             addToast('Meeting link copied!', 'info');
-        }).catch(() => {
-            addToast('Failed to copy link', 'info');
-        });
+        } else {
+            addToast('Could not share link', 'info');
+        }
+        setTimeout(() => setCopied(false), 2500);
     };
 
     const addToast = (msg: string, type: 'info' | 'chat') => {
@@ -100,7 +110,7 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
         setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 3000);
     };
     
-    const { peers, chatMessages, reactions, sendChat, sendReaction, startScreenShare, stopScreenShare } = useWebRTC(
+    const { peers, chatMessages, reactions, sendChat, sendReaction, startScreenShare, stopScreenShare, isConnected } = useWebRTC(
         roomId!, 
         user!, 
         localStream,
@@ -174,7 +184,6 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
                     // Add the audio track to the canvas stream so it's sent over WebRTC
                     mediaStream.getAudioTracks().forEach(t => canvasStream.addTrack(t));
                     setLocalStream(canvasStream);
-                    console.log('🎥 Canvas stream created:', canvasStream.getTracks().length, 'tracks');
                 }
             } catch (e) { console.error("Media Init Error", e); }
         };
@@ -185,7 +194,7 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
         };
     }, [selectedAudioId, selectedVideoId]);
 
-    // Avatar Drawing Loop
+    // Avatar Drawing Loop — canvas stream sent to peers includes live face-tracked avatar
     useEffect(() => {
         const loop = () => {
             if (!sourceCanvasRef.current || !sourceVideoRef.current || !user) return;
@@ -193,21 +202,22 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
             const video = sourceVideoRef.current;
 
             if (ctx && video.readyState >= 2) {
-                if (sourceCanvasRef.current.width !== 640) {
-                    sourceCanvasRef.current.width = 640;
-                    sourceCanvasRef.current.height = 480;
+                const canvas = sourceCanvasRef.current;
+                if (canvas.width !== 640) {
+                    canvas.width = 640;
+                    canvas.height = 480;
                 }
 
-                if (landmarker) {
-                    const res = landmarker.detectForVideo(video, performance.now());
-                    if (res.faceLandmarks.length > 0) {
-                        drawAvatar(ctx, res.faceLandmarks[0], res.faceBlendshapes, user.avatarConfig, sourceCanvasRef.current.width, sourceCanvasRef.current.height);
-                    } else {
-                        drawStaticAvatar(ctx, user.avatarConfig, sourceCanvasRef.current.width, sourceCanvasRef.current.height);
-                    }
-                } else {
-                     drawStaticAvatar(ctx, user.avatarConfig, sourceCanvasRef.current.width, sourceCanvasRef.current.height);
-                }
+                renderAvatarFrame(
+                  ctx,
+                  video,
+                  landmarker,
+                  user.avatarConfig,
+                  canvas.width,
+                  canvas.height,
+                  getTimestamp.current(),
+                  { showCameraBackground: true }
+                );
             }
             rafRef.current = requestAnimationFrame(loop);
         };
@@ -248,8 +258,10 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
     };
 
     const handleShare = () => {
-        copyMeetingLink();
+        inviteOthers();
     };
+
+    const totalParticipants = peers.length + 1;
 
     const toggleTheme = () => {
         const newTheme = !isDarkMode;
@@ -258,7 +270,7 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
     };
 
     return (
-        <div className="fixed inset-0 bg-brand-50 dark:bg-slate-950 text-slate-800 dark:text-white flex flex-col transition-colors duration-300 h-[100dvh]">
+        <div className="app-shell fixed inset-0 bg-brand-50 dark:bg-slate-950 text-slate-800 dark:text-white flex flex-col transition-colors duration-300">
             
             {/* --- HIDDEN ENGINE (Source of Magic) --- */}
             <div className="absolute opacity-0 pointer-events-none -z-50 w-px h-px overflow-hidden">
@@ -267,33 +279,40 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
             </div>
 
             {/* Header */}
-            <header className="flex-none h-14 md:h-16 px-4 flex items-center justify-between border-b border-brand-100 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md z-20">
-                <div className="flex items-center gap-2">
+            <header className="flex-none min-h-12 sm:min-h-14 md:min-h-16 px-safe pt-safe px-2 sm:px-4 py-1.5 sm:py-2 flex items-center justify-between gap-1 sm:gap-2 border-b border-brand-100 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md z-20">
+                <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1">
                     <Logo />
-                    <span className="font-display font-bold text-lg hidden sm:block">Leang-Talk</span>
+                    <span className="font-display font-bold text-sm sm:text-lg hidden xs:block shrink-0">Leang-Talk</span>
                     <button 
                         onClick={handleShare}
-                        className="ml-2 px-3 py-1.5 bg-brand-100 dark:bg-slate-800 hover:bg-brand-200 dark:hover:bg-slate-700 rounded-full text-xs font-mono text-brand-600 dark:text-brand-300 flex items-center gap-2 transition-colors border border-brand-200 dark:border-slate-700"
+                        className="min-w-0 ml-0 sm:ml-1 px-2 sm:px-3 py-1 sm:py-1.5 bg-brand-100 dark:bg-slate-800 hover:bg-brand-200 dark:hover:bg-slate-700 rounded-full text-[10px] sm:text-xs font-mono text-brand-600 dark:text-brand-300 flex items-center gap-1 sm:gap-2 transition-colors border border-brand-200 dark:border-slate-700 touch-target"
                     >
-                        <span className="max-w-[80px] sm:max-w-[120px] truncate">{roomId}</span>
+                        <span className="truncate max-w-[64px] xs:max-w-[88px] sm:max-w-[140px]">{roomId}</span>
                         {copied ? <ClipboardDocumentCheckIcon className="w-4 h-4 text-green-500" /> : <ShareIcon className="w-3 h-3" />}
                     </button>
                 </div>
-                <div className="flex items-center gap-2 md:gap-4">
-                     <button onClick={toggleTheme} className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800">
+                <div className="flex items-center gap-0.5 sm:gap-1 md:gap-2 shrink-0">
+                     <button onClick={toggleTheme} className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 touch-target" aria-label="Toggle theme">
                          {isDarkMode ? <SunIcon className="w-5 h-5 text-yellow-400" /> : <MoonIcon className="w-5 h-5 text-slate-400" />}
                      </button>
-                     <button onClick={() => setShowSettings(true)} className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800">
+                     <button onClick={() => setShowSettings(true)} className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 touch-target" aria-label="Settings">
                          <Cog6ToothIcon className="w-5 h-5 text-slate-400" />
                      </button>
-                     <span className="text-xs md:text-sm font-bold bg-green-100 text-green-600 px-2 py-1 md:px-3 md:py-1 rounded-full border border-green-200 whitespace-nowrap">
-                        {peers.length + 1} Online
+                     <span
+                        className={clsx(
+                          'text-[10px] sm:text-xs font-bold px-2 py-1 sm:px-3 sm:py-1 rounded-full border whitespace-nowrap',
+                          isConnected
+                            ? 'bg-green-100 text-green-700 border-green-200 dark:bg-green-900/40 dark:text-green-300 dark:border-green-800'
+                            : 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-900/40 dark:text-amber-200 dark:border-amber-800 animate-pulse'
+                        )}
+                     >
+                        {isConnected ? `${totalParticipants} in call` : 'Connecting…'}
                      </span>
                 </div>
             </header>
 
             {/* Main Stage */}
-            <main className="flex-1 relative flex overflow-hidden w-full bg-slate-100 dark:bg-black/20">
+            <main className="video-main flex-1 relative flex min-h-0 overflow-hidden w-full bg-slate-100 dark:bg-black/20">
                 
                 {/* TOASTS */}
                 <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none">
@@ -321,7 +340,7 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
                                 initial={{ scale: 0.9, opacity: 0 }}
                                 animate={{ scale: 1, opacity: 1 }}
                                 exit={{ scale: 0.9, opacity: 0 }}
-                                className="bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-2xl w-full max-w-md"
+                                className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl shadow-2xl w-[calc(100%-1rem)] max-w-md max-h-[min(92dvh,560px)] overflow-y-auto custom-scroll mx-auto"
                             >
                                 <h2 className="text-xl font-bold mb-4">Device Settings</h2>
                                 
@@ -361,15 +380,16 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
 
                 {/* Empty State Overlay */}
                 {peers.length === 0 && !focusedId && (
-                    <div className="absolute inset-x-0 top-16 z-10 flex justify-center pointer-events-none px-4">
-                        <div className="bg-white/90 dark:bg-slate-800/90 backdrop-blur-md border border-brand-200 dark:border-slate-700 rounded-2xl p-4 shadow-xl flex items-center gap-4 pointer-events-auto w-full max-w-sm transform transition-all hover:scale-105">
+                    <div className="video-invite-banner absolute inset-x-0 z-10 flex justify-center pointer-events-none px-2 sm:px-4">
+                        <div className="bg-white/90 dark:bg-slate-800/90 backdrop-blur-md border border-brand-200 dark:border-slate-700 rounded-xl sm:rounded-2xl p-3 sm:p-4 shadow-xl flex items-center gap-3 sm:gap-4 pointer-events-auto w-full max-w-sm">
                             <div className="p-3 bg-brand-100 dark:bg-slate-700 rounded-full">
                                 <UserPlusIcon className="w-6 h-6 text-brand-600 dark:text-brand-300" />
                             </div>
                             <div className="flex-1">
-                                <p className="text-sm font-bold mb-1">Waiting for friends...</p>
-                                <button onClick={handleShare} className="text-xs font-semibold bg-brand-500 text-white px-3 py-1.5 rounded-lg hover:bg-brand-600 transition-colors w-full">
-                                    {copied ? 'Link Copied!' : 'Copy Invite Link'}
+                                <p className="text-sm font-bold mb-1">Invite others to join</p>
+                                <p className="text-[10px] text-slate-500 dark:text-slate-400 mb-2 break-all line-clamp-2">{meetingLink}</p>
+                                <button onClick={handleShare} className="text-xs font-semibold bg-brand-500 text-white px-3 py-1.5 rounded-lg hover:bg-brand-600 transition-colors w-full touch-target">
+                                    {copied ? 'Link Copied!' : 'Share Meeting Link'}
                                 </button>
                             </div>
                         </div>
@@ -378,8 +398,8 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
 
                 {focusedId ? (
                     // FOCUS MODE LAYOUT
-                    <div className="flex-1 w-full h-full flex flex-col md:flex-row p-2 md:p-4 gap-2 md:gap-4 overflow-hidden">
-                         <div className="flex-1 h-[70%] md:h-full min-h-0 rounded-3xl overflow-hidden shadow-2xl bg-black border border-slate-800 relative ring-1 ring-white/10">
+                    <motion.div className="video-focus-layout flex-1 w-full min-h-0 flex flex-col md:flex-row p-1.5 sm:p-2 md:p-4 gap-1.5 sm:gap-2 md:gap-4 overflow-hidden">
+                         <motion.div className="video-focus-stage flex-1 min-h-[45%] sm:min-h-0 sm:h-[70%] md:h-full rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl bg-black border border-slate-800 relative ring-1 ring-white/10">
                              {focusedId === 'me' 
                                 ? <VideoTile 
                                     isLocal 
@@ -404,8 +424,8 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
                              <button onClick={() => setFocusedId(null)} className="absolute top-4 right-4 p-2 bg-black/60 hover:bg-black/80 text-white rounded-full backdrop-blur-md z-30 transition-transform hover:scale-110 shadow-lg">
                                 <ArrowsPointingInIcon className="w-6 h-6" />
                              </button>
-                         </div>
-                         <div className="h-[30%] md:h-full md:w-72 flex md:flex-col gap-2 bg-white/5 dark:bg-black/20 rounded-2xl p-2 md:p-3 overflow-x-auto md:overflow-y-auto custom-scroll flex-shrink-0 backdrop-blur-sm pb-24 md:pb-3">
+                         </motion.div>
+                         <motion.div className="video-focus-strip h-[28%] sm:h-[30%] md:h-full w-full md:w-64 lg:w-72 flex flex-row md:flex-col gap-1.5 sm:gap-2 bg-white/5 dark:bg-black/20 rounded-xl sm:rounded-2xl p-1.5 sm:p-2 md:p-3 overflow-x-auto md:overflow-y-auto custom-scroll flex-shrink-0 backdrop-blur-sm">
                              {focusedId !== 'me' && (
                                 <div className="min-w-[160px] md:w-full flex-shrink-0 aspect-video rounded-xl overflow-hidden shadow-md ring-1 ring-black/5 dark:ring-white/10">
                                     <VideoTile isLocal name={`${user?.displayName} (You)`} stream={isScreenSharing ? screenStream : localStream} isMuted={isMuted} isScreenSharing={isScreenSharing} onClick={() => setFocusedId('me')} />
@@ -416,20 +436,12 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
                                     <VideoTile name={peer.displayName} stream={peer.stream} isMuted={peer.isMuted} isScreenSharing={peer.isScreenSharing} onClick={() => setFocusedId(peer.id)} />
                                  </div>
                              ))}
-                         </div>
-                    </div>
+                         </motion.div>
+                    </motion.div>
                 ) : (
                     // GRID MODE LAYOUT - IMPROVED RESPONSIVE
-                    <div className={clsx(
-                        "flex-1 w-full p-2 md:p-4 grid gap-2 md:gap-4 transition-all duration-300 overflow-y-auto content-start pb-24",
-                        // Default (Mobile Portrait): 1 Col
-                        // Mobile Landscape / Small Tablet (min 500px): 2 Cols
-                        // Desktop (lg): 3 Cols
-                        // Large Desktop (xl): 4 Cols
-                        peers.length === 0 ? "grid-cols-1 place-items-center max-w-4xl mx-auto h-min my-auto" :
-                        "grid-cols-1 xs:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 auto-rows-max"
-                    )}>
-                        <div className={clsx("w-full aspect-video rounded-2xl md:rounded-3xl overflow-hidden shadow-lg border-2 border-white dark:border-slate-700", peers.length === 0 && "h-auto max-h-[60vh] aspect-[3/4] sm:aspect-video")}>
+                    <div className={clsx(gridContainerClass(totalParticipants, false), peers.length === 0 && 'h-min my-auto')}>
+                        <div className={clsx("video-solo-tile w-full aspect-video rounded-xl sm:rounded-2xl md:rounded-3xl overflow-hidden shadow-lg border-2 border-white dark:border-slate-700", peers.length === 0 && "w-full max-w-lg aspect-[4/5] xs:aspect-video")}>
                             <VideoTile isLocal name={`${user?.displayName} (You)`} stream={isScreenSharing ? screenStream : localStream} isMuted={isMuted} isScreenSharing={isScreenSharing} onClick={() => setFocusedId('me')} />
                         </div>
                         {peers.map(peer => (
@@ -446,7 +458,7 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
                         <motion.div 
                             initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
                             transition={{ type: "spring", stiffness: 300, damping: 30 }}
-                            className="absolute right-0 top-0 bottom-0 w-full sm:w-96 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-2xl border-l border-brand-100 dark:border-slate-700 flex flex-col z-30"
+                            className="chat-panel absolute inset-0 sm:inset-auto sm:right-0 sm:top-0 sm:bottom-0 w-full sm:w-96 max-w-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-2xl sm:border-l border-brand-100 dark:border-slate-700 flex flex-col z-30"
                         >
                             <div className="p-4 border-b dark:border-slate-800 font-bold flex justify-between items-center bg-brand-50/50 dark:bg-slate-800/50">
                                 <span>Messages</span>
@@ -474,7 +486,7 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
                                 ))}
                                 <div ref={chatEndRef} />
                             </div>
-                            <form onSubmit={(e) => { e.preventDefault(); if(msgText.trim()) { sendChat(msgText); setMsgText(''); } }} className="p-4 border-t dark:border-slate-800 flex gap-2 mb-safe bg-white dark:bg-slate-900">
+                            <form onSubmit={(e) => { e.preventDefault(); if(msgText.trim()) { sendChat(msgText); setMsgText(''); } }} className="chat-form p-3 sm:p-4 border-t dark:border-slate-800 flex gap-2 bg-white dark:bg-slate-900">
                                 <input 
                                     value={msgText} onChange={e => setMsgText(e.target.value)}
                                     className="flex-1 bg-slate-100 dark:bg-slate-800 dark:text-white rounded-full px-4 py-2.5 text-sm focus:outline-none focus:ring-2 ring-brand-500 border border-transparent focus:border-transparent transition-all"
@@ -508,8 +520,8 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
             </div>
 
             {/* Controls Bar */}
-            <div className="flex-none p-3 sm:p-4 pb-5 sm:pb-6 flex items-center justify-center z-20 pointer-events-none mb-safe">
-                <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-full px-3 py-2 sm:px-6 sm:py-3 shadow-2xl border border-slate-200 dark:border-slate-700 flex items-center gap-2 sm:gap-4 pointer-events-auto max-w-full">
+            <div className="video-controls-dock flex-none px-1.5 xs:px-2 sm:px-4 pt-1.5 sm:pt-2 flex items-center justify-center z-20 pointer-events-none">
+                <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-full px-1.5 py-1.5 xs:px-2 sm:px-5 sm:py-2.5 md:py-3 shadow-2xl border border-slate-200 dark:border-slate-700 flex items-center gap-1 xs:gap-1.5 sm:gap-3 pointer-events-auto w-max max-w-[calc(100vw-0.75rem)] overflow-x-auto no-scrollbar">
                     
                     {/* MUTE */}
                     <ControlBtn 
@@ -539,7 +551,7 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
                             <button 
                                 key={emoji}
                                 onClick={() => sendReaction(emoji)}
-                                className="text-xl sm:text-2xl hover:scale-125 transition-transform p-1.5 sm:p-2 bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full"
+                                className="text-lg xs:text-xl sm:text-2xl hover:scale-125 transition-transform p-1 xs:p-1.5 sm:p-2 bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full touch-target flex-shrink-0"
                             >
                                 {emoji}
                             </button>
@@ -562,7 +574,7 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
                     {/* LEAVE BUTTON */}
                     <button 
                         onClick={handleLeave}
-                        className="ml-2 sm:ml-4 p-3 sm:p-4 rounded-full bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 hover:bg-red-500 hover:text-white dark:hover:bg-red-600 transition-all hover:scale-110 border border-red-200 dark:border-red-900/50"
+                        className="ml-1 sm:ml-2 md:ml-4 p-2.5 sm:p-3 md:p-4 rounded-full bg-red-100 touch-target flex-shrink-0 dark:bg-red-900/30 text-red-600 dark:text-red-400 hover:bg-red-500 hover:text-white dark:hover:bg-red-600 transition-all hover:scale-110 border border-red-200 dark:border-red-900/50"
                         title="Leave Room"
                     >
                         <ArrowLeftOnRectangleIcon className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -573,7 +585,7 @@ const VideoRoom: React.FC<VideoRoomProps> = ({ user, roomId, onLeave }) => {
     );
 };
 
-// --- Reusable Robust Video Tile ---
+// --- Video tile ---
 interface VideoTileProps {
     stream?: MediaStream | null;
     name: string;
@@ -595,7 +607,7 @@ const VideoTile: React.FC<VideoTileProps> = ({ stream, name, isMuted, isScreenSh
         if (videoRef.current && stream) {
             videoRef.current.srcObject = stream;
             setHasStream(true);
-            videoRef.current.play().catch(e => console.log("Auto-play prevented", e));
+            videoRef.current.play().catch(() => {});
 
             // Setup Audio Visualizer
             if (!isLocal && !isScreenSharing) {
@@ -659,7 +671,7 @@ const VideoTile: React.FC<VideoTileProps> = ({ stream, name, isMuted, isScreenSh
             )}
 
             <div className="absolute bottom-3 left-3 right-3 flex justify-between items-end">
-                <div className="bg-black/60 backdrop-blur-md px-3 py-1.5 rounded-xl text-white text-xs sm:text-sm font-bold border border-white/10 flex items-center gap-2 max-w-[80%] shadow-lg">
+                <div className="bg-black/60 backdrop-blur-md px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl text-white text-[10px] xs:text-xs sm:text-sm font-bold border border-white/10 flex items-center gap-1 sm:gap-2 max-w-[85%] shadow-lg min-w-0">
                     <span className="truncate">{name}</span>
                     {isScreenSharing && <ComputerDesktopIcon className="w-4 h-4 text-green-400 flex-shrink-0" />}
                     {isMuted ? (
@@ -690,7 +702,7 @@ const ControlBtn = ({ isActive, activeColor, inactiveColor, icon: Icon, onClick,
     <button
         onClick={onClick}
         className={clsx(
-            "p-3 sm:p-3.5 rounded-full transition-all duration-200 flex-shrink-0 group relative",
+            "p-2.5 xs:p-3 sm:p-3.5 rounded-full transition-all duration-200 flex-shrink-0 group relative touch-target",
             isActive ? activeColor : inactiveColor
         )}
     >

@@ -3,41 +3,43 @@ import WelcomeScreen from './components/WelcomeScreen';
 import VideoRoom from './components/VideoRoom';
 import { UserSettings } from './types';
 
+function parseRoomIdFromHash(): string | null {
+  const raw = window.location.hash.replace(/^#\/?/, '').trim();
+  return raw || null;
+}
+
 function App() {
   const [user, setUser] = useState<UserSettings | null>(null);
   const [roomId, setRoomId] = useState<string | null>(null);
 
-  // Handle URL Hash for Room ID
   useEffect(() => {
-     const hash = window.location.hash.replace('#', '');
-     if (hash) {
-         setRoomId(hash);
-     } else {
-         // Auto-generate room ID for instant meetings
-         const newRoomId = Math.random().toString(36).substring(7);
-         setRoomId(newRoomId);
-         window.location.hash = '#' + newRoomId;
-     }
+    const fromHash = parseRoomIdFromHash();
+    if (fromHash) {
+      setRoomId(fromHash);
+    }
   }, []);
 
-  const handleJoin = (settings: UserSettings) => {
+  const handleJoin = (settings: UserSettings, joinedRoomId: string) => {
     setUser(settings);
-    // Persist theme
+    setRoomId(joinedRoomId);
+    window.location.hash = joinedRoomId;
+
     if (settings.theme === 'dark') {
-        document.documentElement.classList.add('dark');
+      document.documentElement.classList.add('dark');
     } else {
-        document.documentElement.classList.remove('dark');
+      document.documentElement.classList.remove('dark');
     }
   };
 
   const handleLeave = () => {
-      setUser(null);
-      // Optional: Redirect or refresh
-      window.location.reload();
+    setUser(null);
+    setRoomId(null);
+    window.location.hash = '';
+    window.location.reload();
   };
 
   if (!user || !roomId) {
-    return <WelcomeScreen onJoin={handleJoin} />;
+    return <WelcomeScreen onJoin={handleJoin} initialRoomId={roomId} />;
   }
 
   return <VideoRoom user={user} roomId={roomId} onLeave={handleLeave} />;

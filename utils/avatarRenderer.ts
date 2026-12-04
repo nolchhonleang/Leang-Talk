@@ -1,4 +1,5 @@
 import { AvatarStyle, AvatarConfig } from '../types';
+import { computeEyeGaze, type EyeGaze } from './eyeTracking';
 
 // --- Configuration & Constants ---
 
@@ -14,7 +15,36 @@ const COLORS: Record<AvatarStyle, { base: string; secondary: string; detail: str
   [AvatarStyle.TIGER]: { base: '#f97316', secondary: '#ffedd5', detail: '#111827' },
   [AvatarStyle.LION]: { base: '#facc15', secondary: '#fef9c3', detail: '#b45309' },
   [AvatarStyle.PIG]: { base: '#f472b6', secondary: '#fbcfe8', detail: '#be185d' },
+  [AvatarStyle.OWL]: { base: '#a16207', secondary: '#fef3c7', detail: '#451a03' },
+  [AvatarStyle.PENGUIN]: { base: '#1e293b', secondary: '#f8fafc', detail: '#f97316' },
+  [AvatarStyle.FROG]: { base: '#22c55e', secondary: '#dcfce7', detail: '#14532d' },
+  [AvatarStyle.DRAGON]: { base: '#059669', secondary: '#a7f3d0', detail: '#064e3b' },
+  [AvatarStyle.MONKEY]: { base: '#a16207', secondary: '#fde68a', detail: '#78350f' },
+  [AvatarStyle.WOLF]: { base: '#64748b', secondary: '#e2e8f0', detail: '#1e293b' },
+  [AvatarStyle.DEER]: { base: '#d97706', secondary: '#fef3c7', detail: '#78350f' },
+  [AvatarStyle.COW]: { base: '#f5f5f4', secondary: '#292524', detail: '#44403c' },
+  [AvatarStyle.SHEEP]: { base: '#f8fafc', secondary: '#e2e8f0', detail: '#94a3b8' },
+  [AvatarStyle.HAMSTER]: { base: '#fdba74', secondary: '#fff7ed', detail: '#c2410c' },
+  [AvatarStyle.ELEPHANT]: { base: '#9ca3af', secondary: '#f3f4f6', detail: '#4b5563' },
+  [AvatarStyle.DUCK]: { base: '#facc15', secondary: '#fef9c3', detail: '#ea580c' },
 };
+
+const POINTY_EARS = new Set([
+  AvatarStyle.CAT,
+  AvatarStyle.FOX,
+  AvatarStyle.UNICORN,
+  AvatarStyle.WOLF,
+  AvatarStyle.DRAGON,
+]);
+
+const ROUND_EARS = new Set([
+  AvatarStyle.BEAR,
+  AvatarStyle.PANDA,
+  AvatarStyle.LION,
+  AvatarStyle.TIGER,
+  AvatarStyle.MONKEY,
+  AvatarStyle.HAMSTER,
+]);
 
 // Linear Interpolation for smoothness
 const lerp = (start: number, end: number, factor: number) => start + (end - start) * factor;
@@ -113,6 +143,10 @@ export const drawAvatar = (
 
   // 2. Behind Head
   if (config.style === AvatarStyle.LION) drawMane(ctx, currentHeadX, currentHeadY, s, theme.detail);
+  if (config.style === AvatarStyle.SHEEP) drawSheepWool(ctx, currentHeadX, currentHeadY, s, baseColor);
+  if (config.style === AvatarStyle.DEER) drawAntlers(ctx, currentHeadX, currentHeadY, s, theme.detail);
+  if (config.style === AvatarStyle.COW) drawCowHorns(ctx, currentHeadX, currentHeadY, s, theme.detail);
+  if (config.style === AvatarStyle.DRAGON) drawDragonHorns(ctx, currentHeadX, currentHeadY, s, theme.detail);
   if (config.accessory === 'scarf') drawScarf(ctx, currentHeadX, currentHeadY, s, '#ef4444');
   if (config.accessory === 'headphones') drawHeadphonesBand(ctx, currentHeadX, currentHeadY, s);
   drawEars(ctx, currentHeadX, currentHeadY, s, baseColor, theme.detail, config.style);
@@ -126,7 +160,18 @@ export const drawAvatar = (
   drawHead(ctx, currentHeadX, currentHeadY, s, baseColor, theme.secondary, config.style);
 
   // 4. Face
-  drawEyes(ctx, currentHeadX, currentHeadY, s, currentBlinkL, currentBlinkR, browInnerUp, landmarks, width, height, theme.detail);
+  const eyeGaze = computeEyeGaze(landmarks, blendshapes, width, height);
+  drawEyes(
+    ctx,
+    currentHeadX,
+    currentHeadY,
+    s,
+    currentBlinkL,
+    currentBlinkR,
+    browInnerUp,
+    eyeGaze,
+    theme.detail
+  );
   drawNose(ctx, currentHeadX, currentHeadY, s, theme.detail, config.style);
   drawMouth(ctx, currentHeadX, currentHeadY, s, currentMouthOpen, targetMouthSmile);
 
@@ -152,6 +197,50 @@ export const drawAvatar = (
 };
 
 // --- Sub-Drawing Functions ---
+
+const drawAntlers = (ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string) => {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = s * 0.06;
+  ctx.lineCap = 'round';
+  [-1, 1].forEach((side) => {
+    ctx.beginPath();
+    ctx.moveTo(x + side * s * 0.2, y - s * 0.45);
+    ctx.lineTo(x + side * s * 0.35, y - s * 0.85);
+    ctx.lineTo(x + side * s * 0.55, y - s * 0.7);
+    ctx.lineTo(x + side * s * 0.45, y - s * 0.95);
+    ctx.stroke();
+  });
+};
+
+const drawCowHorns = (ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string) => {
+  ctx.fillStyle = color;
+  [-1, 1].forEach((side) => {
+    ctx.beginPath();
+    ctx.ellipse(x + side * s * 0.5, y - s * 0.55, s * 0.08, s * 0.2, side * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+};
+
+const drawDragonHorns = (ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string) => {
+  ctx.fillStyle = color;
+  [-1, 1].forEach((side) => {
+    ctx.beginPath();
+    ctx.moveTo(x + side * s * 0.15, y - s * 0.4);
+    ctx.lineTo(x + side * s * 0.35, y - s * 0.95);
+    ctx.lineTo(x + side * s * 0.05, y - s * 0.45);
+    ctx.fill();
+  });
+};
+
+const drawSheepWool = (ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string) => {
+  ctx.fillStyle = color;
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(x + Math.cos(a) * s * 0.35, y - s * 0.35 + Math.sin(a) * s * 0.2, s * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+};
 
 const drawMane = (ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string) => {
     ctx.fillStyle = color;
@@ -196,66 +285,73 @@ const drawScarf = (ctx: CanvasRenderingContext2D, x: number, y: number, s: numbe
 };
 
 const drawEars = (ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string, detail: string, style: AvatarStyle) => {
+  if (style === AvatarStyle.PENGUIN || style === AvatarStyle.FROG) return;
+
   ctx.fillStyle = color;
   ctx.strokeStyle = detail;
   ctx.lineWidth = s * 0.05;
-
   ctx.beginPath();
-  if (style === AvatarStyle.CAT || style === AvatarStyle.FOX || style === AvatarStyle.UNICORN) {
+
+  if (style === AvatarStyle.ELEPHANT) {
+    ctx.ellipse(x - s * 0.75, y - s * 0.05, s * 0.35, s * 0.55, -0.3, 0, Math.PI * 2);
+    ctx.ellipse(x + s * 0.75, y - s * 0.05, s * 0.35, s * 0.55, 0.3, 0, Math.PI * 2);
+  } else if (style === AvatarStyle.OWL) {
+    [-1, 1].forEach((side) => {
+      ctx.moveTo(x + side * s * 0.35, y - s * 0.35);
+      ctx.lineTo(x + side * s * 0.5, y - s * 0.65);
+      ctx.lineTo(x + side * s * 0.2, y - s * 0.45);
+    });
+  } else if (POINTY_EARS.has(style)) {
     ctx.moveTo(x - s * 0.4, y - s * 0.3);
-    ctx.lineTo(x - s * 0.65, y - s * 0.95); 
+    ctx.lineTo(x - s * 0.65, y - s * 0.95);
     ctx.lineTo(x - s * 0.15, y - s * 0.55);
-    
     ctx.moveTo(x + s * 0.4, y - s * 0.3);
-    ctx.lineTo(x + s * 0.65, y - s * 0.95); 
+    ctx.lineTo(x + s * 0.65, y - s * 0.95);
     ctx.lineTo(x + s * 0.15, y - s * 0.55);
   } else if (style === AvatarStyle.RABBIT) {
     ctx.ellipse(x - s * 0.3, y - s * 0.9, s * 0.15, s * 0.6, -0.2, 0, Math.PI * 2);
     ctx.ellipse(x + s * 0.3, y - s * 0.9, s * 0.15, s * 0.6, 0.2, 0, Math.PI * 2);
-  } else if (style === AvatarStyle.BEAR || style === AvatarStyle.PANDA || style === AvatarStyle.LION || style === AvatarStyle.TIGER) {
-    // Round ears
+  } else if (ROUND_EARS.has(style)) {
     ctx.arc(x - s * 0.45, y - s * 0.45, s * 0.22, 0, Math.PI * 2);
     ctx.moveTo(x + s * 0.45, y - s * 0.45);
     ctx.arc(x + s * 0.45, y - s * 0.45, s * 0.22, 0, Math.PI * 2);
   } else if (style === AvatarStyle.KOALA) {
-    // Big fluffy ears
     ctx.arc(x - s * 0.55, y - s * 0.4, s * 0.3, 0, Math.PI * 2);
     ctx.moveTo(x + s * 0.55, y - s * 0.4);
     ctx.arc(x + s * 0.55, y - s * 0.4, s * 0.3, 0, Math.PI * 2);
   } else if (style === AvatarStyle.PIG) {
-     // Floppy pig ears
-     ctx.moveTo(x - s * 0.3, y - s * 0.4);
-     ctx.quadraticCurveTo(x - s * 0.6, y - s * 0.6, x - s * 0.7, y - s * 0.3);
-     ctx.quadraticCurveTo(x - s * 0.5, y - s * 0.2, x - s * 0.35, y - s * 0.3);
-
-     ctx.moveTo(x + s * 0.3, y - s * 0.4);
-     ctx.quadraticCurveTo(x + s * 0.6, y - s * 0.6, x + s * 0.7, y - s * 0.3);
-     ctx.quadraticCurveTo(x + s * 0.5, y - s * 0.2, x + s * 0.35, y - s * 0.3);
+    ctx.moveTo(x - s * 0.3, y - s * 0.4);
+    ctx.quadraticCurveTo(x - s * 0.6, y - s * 0.6, x - s * 0.7, y - s * 0.3);
+    ctx.quadraticCurveTo(x - s * 0.5, y - s * 0.2, x - s * 0.35, y - s * 0.3);
+    ctx.moveTo(x + s * 0.3, y - s * 0.4);
+    ctx.quadraticCurveTo(x + s * 0.6, y - s * 0.6, x + s * 0.7, y - s * 0.3);
+    ctx.quadraticCurveTo(x + s * 0.5, y - s * 0.2, x + s * 0.35, y - s * 0.3);
+  } else if (style === AvatarStyle.DUCK) {
+    ctx.ellipse(x - s * 0.35, y - s * 0.55, s * 0.12, s * 0.08, -0.3, 0, Math.PI * 2);
+    ctx.ellipse(x + s * 0.35, y - s * 0.55, s * 0.12, s * 0.08, 0.3, 0, Math.PI * 2);
   } else {
-    // Dog
     ctx.ellipse(x - s * 0.55, y - s * 0.1, s * 0.18, s * 0.35, 0.4, 0, Math.PI * 2);
     ctx.ellipse(x + s * 0.55, y - s * 0.1, s * 0.18, s * 0.35, -0.4, 0, Math.PI * 2);
   }
   ctx.fill();
   ctx.stroke();
 
-  // Inner Ear Detail for Koala
   if (style === AvatarStyle.KOALA) {
-     ctx.fillStyle = '#f3f4f6';
-     ctx.beginPath();
-     ctx.arc(x - s * 0.55, y - s * 0.4, s * 0.15, 0, Math.PI * 2);
-     ctx.arc(x + s * 0.55, y - s * 0.4, s * 0.15, 0, Math.PI * 2);
-     ctx.fill();
+    ctx.fillStyle = '#f3f4f6';
+    ctx.beginPath();
+    ctx.arc(x - s * 0.55, y - s * 0.4, s * 0.15, 0, Math.PI * 2);
+    ctx.arc(x + s * 0.55, y - s * 0.4, s * 0.15, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   if (style === AvatarStyle.UNICORN) {
-      ctx.fillStyle = '#fbbf24';
-      ctx.beginPath();
-      ctx.moveTo(x - s * 0.1, y - s * 0.4);
-      ctx.lineTo(x, y - s * 1.1);
-      ctx.lineTo(x + s * 0.1, y - s * 0.4);
-      ctx.fill();
-      ctx.stroke();
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.moveTo(x - s * 0.1, y - s * 0.4);
+    ctx.lineTo(x, y - s * 1.1);
+    ctx.lineTo(x + s * 0.1, y - s * 0.4);
+    ctx.fill();
+    ctx.stroke();
   }
 };
 
@@ -263,88 +359,194 @@ const drawHead = (ctx: CanvasRenderingContext2D, x: number, y: number, s: number
   ctx.fillStyle = color;
   ctx.lineWidth = s * 0.03;
   ctx.strokeStyle = 'rgba(0,0,0,0.15)';
-  
+
   ctx.beginPath();
-  if (style === AvatarStyle.KOALA) {
-      // Wider head for koala
-      ctx.ellipse(x, y, s * 0.65, s * 0.5, 0, 0, Math.PI * 2);
+  if (style === AvatarStyle.KOALA || style === AvatarStyle.ELEPHANT) {
+    ctx.ellipse(x, y, s * 0.65, s * 0.5, 0, 0, Math.PI * 2);
+  } else if (style === AvatarStyle.FROG) {
+    ctx.ellipse(x, y, s * 0.7, s * 0.48, 0, 0, Math.PI * 2);
+  } else if (style === AvatarStyle.HAMSTER) {
+    ctx.ellipse(x, y, s * 0.58, s * 0.52, 0, 0, Math.PI * 2);
   } else {
-      ctx.ellipse(x, y, s * 0.55, s * 0.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y, s * 0.55, s * 0.5, 0, 0, Math.PI * 2);
   }
   ctx.fill();
   ctx.stroke();
 
-  // Stripes for Tiger
   if (style === AvatarStyle.TIGER) {
-      ctx.fillStyle = '#1e1b4b'; // Dark stripes
-      // Top stripes
-      ctx.beginPath(); ctx.moveTo(x, y - s*0.48); ctx.lineTo(x-s*0.08, y-s*0.35); ctx.lineTo(x+s*0.08, y-s*0.35); ctx.fill();
-      // Side stripes
-      ctx.beginPath(); ctx.moveTo(x - s*0.53, y); ctx.lineTo(x-s*0.35, y-s*0.05); ctx.lineTo(x-s*0.35, y+s*0.05); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(x + s*0.53, y); ctx.lineTo(x+s*0.35, y-s*0.05); ctx.lineTo(x+s*0.35, y+s*0.05); ctx.fill();
+    ctx.fillStyle = '#1e1b4b';
+    ctx.beginPath(); ctx.moveTo(x, y - s * 0.48); ctx.lineTo(x - s * 0.08, y - s * 0.35); ctx.lineTo(x + s * 0.08, y - s * 0.35); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x - s * 0.53, y); ctx.lineTo(x - s * 0.35, y - s * 0.05); ctx.lineTo(x - s * 0.35, y + s * 0.05); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x + s * 0.53, y); ctx.lineTo(x + s * 0.35, y - s * 0.05); ctx.lineTo(x + s * 0.35, y + s * 0.05); ctx.fill();
+  }
+
+  if (style === AvatarStyle.COW) {
+    ctx.fillStyle = secColor;
+    [-0.25, 0.2].forEach((ox) => {
+      ctx.beginPath();
+      ctx.ellipse(x + s * ox, y - s * 0.15, s * 0.1, s * 0.12, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
   }
 
   ctx.fillStyle = secColor;
-  if (style === AvatarStyle.PANDA) {
-      ctx.beginPath();
-      ctx.ellipse(x - s * 0.2, y - s * 0.1, s * 0.14, s * 0.12, -0.2, 0, Math.PI * 2);
-      ctx.ellipse(x + s * 0.2, y - s * 0.1, s * 0.14, s * 0.12, 0.2, 0, Math.PI * 2);
-      ctx.fill();
-  } else if (style === AvatarStyle.FOX || style === AvatarStyle.DOG || style === AvatarStyle.CAT || style === AvatarStyle.LION || style === AvatarStyle.TIGER) {
-      ctx.beginPath();
-      ctx.ellipse(x, y + s * 0.15, s * 0.35, s * 0.28, 0, 0, Math.PI * 2);
-      ctx.fill();
+  if (style === AvatarStyle.PENGUIN) {
+    ctx.beginPath();
+    ctx.ellipse(x, y + s * 0.12, s * 0.38, s * 0.42, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (style === AvatarStyle.PANDA) {
+    ctx.beginPath();
+    ctx.ellipse(x - s * 0.2, y - s * 0.1, s * 0.14, s * 0.12, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(x + s * 0.2, y - s * 0.1, s * 0.14, s * 0.12, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (
+    style === AvatarStyle.FOX ||
+    style === AvatarStyle.DOG ||
+    style === AvatarStyle.CAT ||
+    style === AvatarStyle.LION ||
+    style === AvatarStyle.TIGER ||
+    style === AvatarStyle.WOLF ||
+    style === AvatarStyle.MONKEY ||
+    style === AvatarStyle.DEER
+  ) {
+    ctx.beginPath();
+    ctx.ellipse(x, y + s * 0.15, s * 0.35, s * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (style === AvatarStyle.HAMSTER) {
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath();
+    ctx.arc(x - s * 0.38, y + s * 0.08, s * 0.12, 0, Math.PI * 2);
+    ctx.arc(x + s * 0.38, y + s * 0.08, s * 0.12, 0, Math.PI * 2);
+    ctx.fill();
   }
 };
 
-const drawEyes = (ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number, blinkL: number, blinkR: number, browUp: number, landmarks: any[], w: number, h: number, color: string) => {
-    const eyeY = cy - s * 0.05;
-    const eyeOff = s * 0.2;
-    const eyeSize = s * 0.13;
+const drawAnimeEye = (
+  ctx: CanvasRenderingContext2D,
+  ex: number,
+  eyeY: number,
+  eyeSize: number,
+  gaze: EyeGaze,
+  blink: number,
+  strokeColor: string
+) => {
+  const squintScale = 1 - gaze.squint * 0.22;
+  const wideScale = 1 + gaze.wide * 0.12;
+  const size = eyeSize * squintScale * wideScale;
 
-    const irisL = landmarks[468];
-    const dx = (irisL.x - landmarks[1].x) * w * 2.0; 
-    const dy = (irisL.y - landmarks[1].y) * h * 2.0;
+  const pupilTravel = size * 0.42;
+  const px = gaze.offsetX * pupilTravel;
+  const py = gaze.offsetY * pupilTravel;
 
-    [cx - eyeOff, cx + eyeOff].forEach((ex, i) => {
-        const blink = i === 0 ? blinkL : blinkR;
-        ctx.fillStyle = '#fff';
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 3;
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = Math.max(2, size * 0.22);
 
-        if (blink > 0.6) {
-            ctx.beginPath();
-            ctx.moveTo(ex - eyeSize, eyeY);
-            ctx.quadraticCurveTo(ex, eyeY + eyeSize * 0.3, ex + eyeSize, eyeY);
-            ctx.stroke();
-        } else {
-            ctx.beginPath();
-            ctx.arc(ex, eyeY, eyeSize, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
+  if (blink > 0.55) {
+    ctx.beginPath();
+    ctx.moveTo(ex - size, eyeY);
+    ctx.quadraticCurveTo(ex, eyeY + size * 0.35, ex + size, eyeY);
+    ctx.stroke();
+    return;
+  }
 
-            ctx.fillStyle = '#1e293b';
-            const px = Math.max(-eyeSize * 0.5, Math.min(eyeSize * 0.5, dx));
-            const py = Math.max(-eyeSize * 0.5, Math.min(eyeSize * 0.5, dy));
-            
-            ctx.beginPath();
-            ctx.arc(ex + px, eyeY + py, eyeSize * 0.55, 0, Math.PI * 2);
-            ctx.fill();
-            
-            // Eye shine (cute factor)
-            ctx.fillStyle = 'rgba(255,255,255,0.8)';
-            ctx.beginPath();
-            ctx.arc(ex + px - eyeSize*0.2, eyeY + py - eyeSize*0.2, eyeSize * 0.25, 0, Math.PI * 2);
-            ctx.fill();
-        }
+  // Sclera (anime: slightly taller eye)
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.ellipse(ex, eyeY, size, size * 1.05, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
 
-        const browY = eyeY - eyeSize * 1.3 - (browUp * s * 0.15);
-        ctx.beginPath();
-        ctx.lineCap = 'round';
-        ctx.moveTo(ex - eyeSize, browY);
-        ctx.quadraticCurveTo(ex, browY - (browUp * 15), ex + eyeSize, browY);
-        ctx.stroke();
-    });
+  // Iris ring (color accent)
+  const irisR = size * (0.52 + gaze.wide * 0.06);
+  const irisX = ex + px;
+  const irisY = eyeY + py;
+  const irisGrad = ctx.createRadialGradient(irisX, irisY, 0, irisX, irisY, irisR);
+  irisGrad.addColorStop(0, '#4f46e5');
+  irisGrad.addColorStop(0.55, '#312e81');
+  irisGrad.addColorStop(1, '#0f172a');
+  ctx.fillStyle = irisGrad;
+  ctx.beginPath();
+  ctx.arc(irisX, irisY, irisR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Pupil
+  const pupilR = irisR * (0.45 - gaze.squint * 0.08);
+  ctx.fillStyle = '#020617';
+  ctx.beginPath();
+  ctx.arc(irisX, irisY, pupilR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Anime highlights (move with gaze)
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.beginPath();
+  ctx.ellipse(
+    irisX - pupilR * 0.45 + px * 0.15,
+    irisY - pupilR * 0.55 + py * 0.15,
+    pupilR * 0.38,
+    pupilR * 0.5,
+    -0.4,
+    0,
+    Math.PI * 2
+  );
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.beginPath();
+  ctx.arc(
+    irisX + pupilR * 0.35 + px * 0.1,
+    irisY + pupilR * 0.4 + py * 0.1,
+    pupilR * 0.18,
+    0,
+    Math.PI * 2
+  );
+  ctx.fill();
+
+  // Optional lower lash line when squinting / smiling eyes
+  if (gaze.squint > 0.15) {
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(ex - size * 0.7, eyeY + size * 0.85);
+    ctx.quadraticCurveTo(ex, eyeY + size * (0.95 - gaze.squint * 0.2), ex + size * 0.7, eyeY + size * 0.85);
+    ctx.stroke();
+  }
+};
+
+const drawEyes = (
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  s: number,
+  blinkL: number,
+  blinkR: number,
+  browUp: number,
+  gaze: { left: EyeGaze; right: EyeGaze },
+  color: string
+) => {
+  const eyeY = cy - s * 0.05;
+  const eyeOff = s * 0.2;
+  const baseEyeSize = s * 0.13;
+
+  const eyes: { x: number; gaze: EyeGaze; blink: number }[] = [
+    { x: cx - eyeOff, gaze: gaze.left, blink: blinkL },
+    { x: cx + eyeOff, gaze: gaze.right, blink: blinkR },
+  ];
+
+  eyes.forEach(({ x, gaze: g, blink }) => {
+    drawAnimeEye(ctx, x, eyeY, baseEyeSize, g, blink, color);
+
+    const eyeSize = baseEyeSize * (1 - g.squint * 0.22) * (1 + g.wide * 0.12);
+    const browY = eyeY - eyeSize * 1.35 - browUp * s * 0.12 - g.wide * 4;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x - eyeSize, browY);
+    ctx.quadraticCurveTo(x, browY - browUp * 14 - g.wide * 6, x + eyeSize, browY);
+    ctx.stroke();
+  });
 };
 
 const drawNose = (ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string, style: AvatarStyle) => {
@@ -352,7 +554,34 @@ const drawNose = (ctx: CanvasRenderingContext2D, x: number, y: number, s: number
     ctx.fillStyle = color;
     
     ctx.beginPath();
-    if (style === AvatarStyle.CAT || style === AvatarStyle.RABBIT || style === AvatarStyle.FOX || style === AvatarStyle.LION || style === AvatarStyle.TIGER) {
+    if (style === AvatarStyle.DUCK) {
+        ctx.fillStyle = '#fb923c';
+        ctx.beginPath();
+        ctx.ellipse(x, noseY + s * 0.02, s * 0.2, s * 0.08, 0, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+    } else if (style === AvatarStyle.ELEPHANT) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(x - s * 0.08, noseY - s * 0.05, s * 0.16, s * 0.35, 8);
+        ctx.fill();
+        return;
+    } else if (style === AvatarStyle.FROG) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x - s * 0.08, noseY, s * 0.04, 0, Math.PI * 2);
+        ctx.arc(x + s * 0.08, noseY, s * 0.04, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+    } else if (
+      style === AvatarStyle.CAT ||
+      style === AvatarStyle.RABBIT ||
+      style === AvatarStyle.FOX ||
+      style === AvatarStyle.LION ||
+      style === AvatarStyle.TIGER ||
+      style === AvatarStyle.WOLF ||
+      style === AvatarStyle.OWL
+    ) {
         ctx.moveTo(x - s * 0.06, noseY - s * 0.04);
         ctx.lineTo(x + s * 0.06, noseY - s * 0.04);
         ctx.lineTo(x, noseY + s * 0.06);
@@ -542,53 +771,52 @@ const drawAccessories = (ctx: CanvasRenderingContext2D, x: number, y: number, s:
 };
 
 export const drawStaticAvatar = (ctx: CanvasRenderingContext2D, config: AvatarConfig, w: number, h: number) => {
+    const cx = w / 2;
+    const cy = h / 2;
     const s = Math.min(w, h) * 0.5;
     const theme = COLORS[config.style];
     const baseColor = config.color || theme.base;
 
-    // Background
     const grad = ctx.createLinearGradient(0, 0, 0, h);
     if (document.documentElement.classList.contains('dark')) {
-      grad.addColorStop(0, '#020617'); 
+      grad.addColorStop(0, '#020617');
       grad.addColorStop(1, '#1e293b');
     } else {
-      grad.addColorStop(0, '#e0f2fe'); 
+      grad.addColorStop(0, '#e0f2fe');
       grad.addColorStop(1, '#fdf4ff');
     }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Static centered face
-    if (config.style === AvatarStyle.LION) drawMane(ctx, w/2, h/2, s*1.5, theme.detail);
-    if (config.accessory === 'scarf') drawScarf(ctx, w/2, h/2, s*1.5, '#ef4444');
-    if (config.accessory === 'headphones') drawHeadphonesBand(ctx, w/2, h/2, s*1.5);
-    drawEars(ctx, w/2, h/2, s*1.5, baseColor, theme.detail, config.style);
-    drawHead(ctx, w/2, h/2, s*1.5, baseColor, theme.secondary, config.style);
-    
-    // Sleeping Eyes
-    const eyeY = h/2;
-    const eyeOff = s * 0.3;
-    const eyeSize = s * 0.2;
-    
+    const scale = s * 1.5;
+    if (config.style === AvatarStyle.LION) drawMane(ctx, cx, cy, scale, theme.detail);
+    if (config.style === AvatarStyle.SHEEP) drawSheepWool(ctx, cx, cy, scale, baseColor);
+    if (config.style === AvatarStyle.DEER) drawAntlers(ctx, cx, cy, scale, theme.detail);
+    if (config.style === AvatarStyle.COW) drawCowHorns(ctx, cx, cy, scale, theme.detail);
+    if (config.style === AvatarStyle.DRAGON) drawDragonHorns(ctx, cx, cy, scale, theme.detail);
+    if (config.accessory === 'scarf') drawScarf(ctx, cx, cy, scale, '#ef4444');
+    if (config.accessory === 'headphones') drawHeadphonesBand(ctx, cx, cy, scale);
+    drawEars(ctx, cx, cy, scale, baseColor, theme.detail, config.style);
+    drawHead(ctx, cx, cy, scale, baseColor, theme.secondary, config.style);
+
+    const eyeY = cy - scale * 0.05;
+    const eyeOff = scale * 0.2;
+    const eyeSize = scale * 0.13;
     ctx.lineWidth = 3;
     ctx.strokeStyle = theme.detail;
-    
-    // Left Zzz
-    ctx.beginPath();
-    ctx.moveTo(w/2 - eyeOff - eyeSize, eyeY);
-    ctx.lineTo(w/2 - eyeOff + eyeSize, eyeY);
-    ctx.stroke();
 
-    // Right Zzz
-    ctx.beginPath();
-    ctx.moveTo(w/2 + eyeOff - eyeSize, eyeY);
-    ctx.lineTo(w/2 + eyeOff + eyeSize, eyeY);
-    ctx.stroke();
-    
-    drawAccessories(ctx, w/2, h/2, s*1.5, config.accessory);
+    const staticGaze: EyeGaze = {
+      offsetX: 0,
+      offsetY: 0,
+      blink: 0,
+      squint: 0,
+      wide: 0,
+    };
+    [cx - eyeOff, cx + eyeOff].forEach((ex) => {
+      drawAnimeEye(ctx, ex, eyeY, eyeSize, staticGaze, 0, theme.detail);
+    });
 
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 24px Fredoka';
-    ctx.textAlign = 'center';
-    ctx.fillText("zZz", w/2 + s * 0.6, h/2 - s * 0.6);
+    drawNose(ctx, cx, cy, scale, theme.detail, config.style);
+    drawMouth(ctx, cx, cy, scale, 0, 0.35);
+    drawAccessories(ctx, cx, cy, scale, config.accessory);
 };

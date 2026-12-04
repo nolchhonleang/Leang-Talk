@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { PeerData, SignalMessage, AvatarConfig, ChatMessage, Reaction } from '../types';
 import { useWebRTCSignaling } from './useWebRTCSignaling';
+import { getRtcConfiguration } from '../utils/rtcConfig';
 
 interface UseWebRTCOptions {
   onPeerJoin?: (name: string) => void;
@@ -8,313 +9,265 @@ interface UseWebRTCOptions {
 }
 
 export const useWebRTC = (
-  roomId: string, 
-  user: { id: string, displayName: string, avatarConfig: AvatarConfig },
+  roomId: string,
+  user: { id: string; displayName: string; avatarConfig: AvatarConfig },
   localStream: MediaStream | null,
   options: UseWebRTCOptions = {}
 ) => {
   const [peers, setPeers] = useState<PeerData[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [reactions, setReactions] = useState<Reaction[]>([]);
-  
+
   const peerConnections = useRef<Map<string, RTCPeerConnection>>(new Map());
   const peerStreams = useRef<Map<string, MediaStream>>(new Map());
   const screenTrackRef = useRef<MediaStreamTrack | null>(null);
-  const sendMessageRef = useRef<(msg: SignalMessage) => void>();
+  const sendMessageRef = useRef<(msg: SignalMessage) => void>(() => {});
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
 
-  // STUN config for real connectivity with multiple fallback servers
-  const rtcConfig = {
-    iceServers: [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' },
-      { urls: 'stun:stun2.l.google.com:19302' },
-      { urls: 'stun:stun3.l.google.com:19302' },
-      { urls: 'stun:stun4.l.google.com:19302' },
-      { urls: 'stun:stun.stunprotocol.org:3478' },
-      { urls: 'stun:stun.l.google.com:19302' }
-    ]
-  };
+  /** Avoid offer glare: only the lexicographically greater peer id sends the offer. */
+  const shouldInitiateConnection = (peerId: string) => user.id > peerId;
 
-  // --- Signaling Functions ---
+  const rtcConfig = getRtcConfiguration();
 
-  // Handle incoming signaling messages
-  const handleSignalingMessage = useCallback((msg: SignalMessage) => {
-      console.log('📨 Received signaling message:', msg.type, 'from:', msg.senderId, 'to:', msg.targetId);
-      
-      if (msg.senderId === user.id) return;
-      
-      if (msg.type === 'chat') {
-          setChatMessages(prev => [...prev, msg.payload]);
-          if(options.onMessage) options.onMessage(msg.payload);
-          return;
+  const createPeerConnection = useCallback(
+    (targetPeerId: string, initiator: boolean) => {
+      if (peerConnections.current.has(targetPeerId)) {
+        return peerConnections.current.get(targetPeerId);
       }
-      
+
+      const pc = new RTCPeerConnection(rtcConfig);
+      peerConnections.current.set(targetPeerId, pc);
+
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+          setTimeout(() => {
+            if (peerConnections.current.has(targetPeerId)) {
+              peerConnections.current.delete(targetPeerId);
+              createPeerConnection(targetPeerId, initiator);
+            }
+          }, 2000);
+        }
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        if (pc.iceConnectionState === 'failed') {
+          pc.restartIce();
+        }
+      };
+
+      if (localStream) {
+        localStream.getTracks().forEach((track) => {
+          pc.addTrack(track, localStream);
+        });
+      }
+
+      pc.onicecandidate = (event) => {
+        if (event.candidate) {
+          sendMessageRef.current({
+            type: 'ice-candidate',
+            senderId: user.id,
+            targetId: targetPeerId,
+            payload: event.candidate,
+          });
+        }
+      };
+
+      pc.ontrack = (event) => {
+        const stream = event.streams[0];
+        if (!stream) return;
+        peerStreams.current.set(targetPeerId, stream);
+        setPeers((prev) =>
+          prev.map((p) => (p.id === targetPeerId ? { ...p, stream } : p))
+        );
+      };
+
+      if (initiator) {
+        pc.createOffer()
+          .then((offer) => pc.setLocalDescription(offer))
+          .then(() => {
+            sendMessageRef.current({
+              type: 'offer',
+              senderId: user.id,
+              targetId: targetPeerId,
+              payload: pc.localDescription,
+            });
+          })
+          .catch((error) => console.error('Failed to create offer', error));
+      }
+
+      return pc;
+    },
+    [localStream, user.id, rtcConfig]
+  );
+
+  const handleSignalingMessage = useCallback(
+    (msg: SignalMessage) => {
+      if (msg.senderId === user.id) return;
+
+      if (msg.type === 'chat') {
+        setChatMessages((prev) => [...prev, msg.payload]);
+        optionsRef.current.onMessage?.(msg.payload);
+        return;
+      }
+
       if (msg.type === 'reaction') {
-          setReactions(prev => [...prev, msg.payload]);
-          setTimeout(() => setReactions(prev => prev.filter(r => r.id !== msg.payload.id)), 3000);
-          return;
+        setReactions((prev) => [...prev, msg.payload]);
+        setTimeout(
+          () => setReactions((prev) => prev.filter((r) => r.id !== msg.payload.id)),
+          3000
+        );
+        return;
       }
 
       if (msg.type === 'join') {
-        console.log('👋 User joined:', msg.payload.displayName);
         const newPeer: PeerData = msg.payload;
-        
-        // Trigger Join Sound/Notification
-        if (options.onPeerJoin) options.onPeerJoin(newPeer.displayName);
+        optionsRef.current.onPeerJoin?.(newPeer.displayName);
 
-        setPeers(prev => {
-          if (prev.find(p => p.id === newPeer.id)) return prev;
+        setPeers((prev) => {
+          if (prev.find((p) => p.id === newPeer.id)) return prev;
           return [...prev, newPeer];
         });
 
-        // CRITICAL: Create peer connection FIRST, then send update-state
-        createPeerConnection(newPeer.id, true);
-        
-        // Wait a bit for connection to establish, then send state
+        createPeerConnection(newPeer.id, shouldInitiateConnection(newPeer.id));
+
         setTimeout(() => {
-          console.log('📤 Sending update-state to new peer:', newPeer.id);
-          sendMessageRef.current?.({
+          sendMessageRef.current({
             type: 'update-state',
             senderId: user.id,
             targetId: newPeer.id,
-            payload: { 
-                id: user.id, 
-                displayName: user.displayName, 
-                avatarConfig: user.avatarConfig, 
-                isMuted: false, 
-                isCameraOff: false,
-                isScreenSharing: !!screenTrackRef.current 
-            }
+            payload: {
+              id: user.id,
+              displayName: user.displayName,
+              avatarConfig: user.avatarConfig,
+              isMuted: false,
+              isCameraOff: false,
+              isScreenSharing: !!screenTrackRef.current,
+            },
           });
-        }, 100); // Reduced delay for faster connection
+        }, 100);
       }
 
       if (msg.type === 'update-state') {
-          if (msg.targetId && msg.targetId !== user.id) return;
+        if (msg.targetId && msg.targetId !== user.id) return;
+        const peerInfo: Partial<PeerData> = msg.payload;
 
-          const peerInfo: Partial<PeerData> = msg.payload;
-          console.log('🔄 Received update-state for peer:', peerInfo.id, peerInfo);
-          
-          setPeers(prev => {
-             const idx = prev.findIndex(p => p.id === peerInfo.id);
-             if (idx >= 0) {
-                 const updated = [...prev];
-                 updated[idx] = { ...updated[idx], ...peerInfo, stream: peerStreams.current.get(peerInfo.id!) };
-                 console.log('✅ Updated peer info for:', peerInfo.id, 'has stream:', !!peerStreams.current.get(peerInfo.id!));
-                 return updated;
-             }
-             return [...prev, peerInfo as PeerData];
-          });
+        setPeers((prev) => {
+          const idx = prev.findIndex((p) => p.id === peerInfo.id);
+          if (idx >= 0) {
+            const updated = [...prev];
+            updated[idx] = {
+              ...updated[idx],
+              ...peerInfo,
+              stream: peerStreams.current.get(peerInfo.id!),
+            };
+            return updated;
+          }
+          return [...prev, peerInfo as PeerData];
+        });
       }
 
       if (msg.type === 'leave') {
-        setPeers(prev => prev.filter(p => p.id !== msg.senderId));
+        setPeers((prev) => prev.filter((p) => p.id !== msg.senderId));
         peerConnections.current.get(msg.senderId)?.close();
         peerConnections.current.delete(msg.senderId);
         peerStreams.current.delete(msg.senderId);
       }
 
       if (msg.targetId === user.id) {
-        console.log('🎯 Received targeted message for me from:', msg.senderId);
-        const pc = peerConnections.current.get(msg.senderId) || createPeerConnection(msg.senderId, false);
+        const pc =
+          peerConnections.current.get(msg.senderId) ||
+          createPeerConnection(msg.senderId, false);
 
         if (msg.type === 'offer' && pc) {
-          console.log('📨 Received offer, creating answer...');
           pc.setRemoteDescription(new RTCSessionDescription(msg.payload))
+            .then(() => pc.createAnswer())
+            .then((answer) => pc.setLocalDescription(answer))
             .then(() => {
-              console.log('✅ Remote description set, creating answer...');
-              return pc.createAnswer();
-            })
-            .then(answer => {
-              console.log('✅ Answer created, setting local description...');
-              return pc.setLocalDescription(answer);
-            })
-            .then(() => {
-              const localDesc = pc.localDescription;
-              if (localDesc) {
-                console.log('📤 Sending answer to:', msg.senderId);
-                sendMessageRef.current?.({
+              if (pc.localDescription) {
+                sendMessageRef.current({
                   type: 'answer',
                   senderId: user.id,
                   targetId: msg.senderId,
-                  payload: localDesc
+                  payload: pc.localDescription,
                 });
               }
             })
-            .catch(error => {
-              console.error('❌ Error handling offer:', error);
-            });
+            .catch((error) => console.error('Failed to handle offer', error));
         } else if (msg.type === 'answer' && pc) {
-          console.log('📨 Received answer, setting remote description...');
-          pc.setRemoteDescription(new RTCSessionDescription(msg.payload))
-            .then(() => {
-              console.log('✅ Answer set - connection should be established');
-            })
-            .catch(error => {
-              console.error('❌ Error handling answer:', error);
-            });
+          pc.setRemoteDescription(new RTCSessionDescription(msg.payload)).catch((error) =>
+            console.error('Failed to handle answer', error)
+          );
         } else if (msg.type === 'ice-candidate' && pc) {
-          console.log('🧊 Adding ICE candidate from:', msg.senderId);
-          pc.addIceCandidate(new RTCIceCandidate(msg.payload))
-            .catch(error => {
-              console.error('❌ Error adding ICE candidate:', error);
-            });
+          pc.addIceCandidate(new RTCIceCandidate(msg.payload)).catch((error) =>
+            console.error('Failed to add ICE candidate', error)
+          );
         }
       }
-  }, [user.id, options]);
+    },
+    [user.id, user.displayName, user.avatarConfig, createPeerConnection]
+  );
 
-  const { isConnected, sendMessage } = useWebRTCSignaling({ 
-    roomId, 
+  const { isConnected, sendMessage } = useWebRTCSignaling({
+    roomId,
     userId: user.id,
-    onMessage: handleSignalingMessage 
+    onMessage: handleSignalingMessage,
   });
 
-  // Update the sendMessage ref
   useEffect(() => {
     sendMessageRef.current = sendMessage;
   }, [sendMessage]);
 
   const sendChat = (text: string) => {
-      const msg: ChatMessage = {
-          id: Math.random().toString(36),
-          senderId: user.id,
-          senderName: user.displayName,
-          text,
-          timestamp: Date.now()
-      };
-      setChatMessages(prev => [...prev, msg]);
-      sendMessage({ type: 'chat', senderId: user.id, payload: msg });
+    const msg: ChatMessage = {
+      id: Math.random().toString(36).slice(2),
+      senderId: user.id,
+      senderName: user.displayName,
+      text,
+      timestamp: Date.now(),
+    };
+    setChatMessages((prev) => [...prev, msg]);
+    sendMessage({ type: 'chat', senderId: user.id, payload: msg });
   };
 
   const sendReaction = (emoji: string) => {
-      const reaction: Reaction = {
-          id: Math.random().toString(36),
-          senderId: user.id,
-          emoji,
-          timestamp: Date.now()
-      };
-      setReactions(prev => [...prev, reaction]);
-      setTimeout(() => setReactions(prev => prev.filter(r => r.id !== reaction.id)), 3000);
-      sendMessage({ type: 'reaction', senderId: user.id, payload: reaction });
+    const reaction: Reaction = {
+      id: Math.random().toString(36).slice(2),
+      senderId: user.id,
+      emoji,
+      timestamp: Date.now(),
+    };
+    setReactions((prev) => [...prev, reaction]);
+    setTimeout(() => setReactions((prev) => prev.filter((r) => r.id !== reaction.id)), 3000);
+    sendMessage({ type: 'reaction', senderId: user.id, payload: reaction });
   };
-
-  const createPeerConnection = useCallback((targetPeerId: string, initiator: boolean) => {
-    if (peerConnections.current.has(targetPeerId)) {
-      console.log('🔄 Reusing existing peer connection:', targetPeerId);
-      return peerConnections.current.get(targetPeerId);
-    }
-
-    console.log('🔗 Creating peer connection:', targetPeerId, 'initiator:', initiator);
-    const pc = new RTCPeerConnection(rtcConfig);
-    peerConnections.current.set(targetPeerId, pc);
-
-    // Add connection state logging with retry logic
-    pc.onconnectionstatechange = () => {
-      console.log('🔗 Connection state for', targetPeerId, ':', pc.connectionState);
-      
-      if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
-        console.log('❌ Connection failed, retrying...');
-        // Retry connection after delay
-        setTimeout(() => {
-          if (peerConnections.current.has(targetPeerId)) {
-            peerConnections.current.delete(targetPeerId);
-            createPeerConnection(targetPeerId, initiator);
-          }
-        }, 2000);
-      }
-    };
-
-    pc.oniceconnectionstatechange = () => {
-      console.log('🧊 ICE connection state for', targetPeerId, ':', pc.iceConnectionState);
-      
-      if (pc.iceConnectionState === 'failed') {
-        console.log('❌ ICE connection failed, retrying...');
-        // Restart ICE gathering
-        pc.restartIce();
-      }
-    };
-
-    // CRITICAL: Add tracks IMMEDIATELY when connection is created
-    if (localStream) {
-      console.log('🎥 Adding local tracks to NEW peer connection:', localStream.getTracks().length);
-      localStream.getTracks().forEach(track => {
-        console.log('📡 Adding track to NEW peer:', targetPeerId, track.kind, track.label);
-        pc.addTrack(track, localStream);
-      });
-    }
-
-    pc.onicecandidate = (event) => {
-      if (event.candidate) {
-        sendMessage({
-          type: 'ice-candidate',
-          senderId: user.id,
-          targetId: targetPeerId,
-          payload: event.candidate
-        });
-      }
-    };
-
-    pc.ontrack = (event) => {
-      console.log('🎥 Received track from peer:', event.track.kind, event.streams.length);
-      const stream = event.streams[0];
-      if (stream) {
-        peerStreams.current.set(targetPeerId, stream);
-        
-        setPeers(prev => prev.map(p => 
-          p.id === targetPeerId ? { ...p, stream } : p
-        ));
-      }
-    };
-
-    if (initiator) {
-      pc.createOffer().then(offer => {
-        return pc.setLocalDescription(offer);
-      }).then(() => {
-        sendMessage({
-          type: 'offer',
-          senderId: user.id,
-          targetId: targetPeerId,
-          payload: pc.localDescription
-        });
-      });
-    }
-
-    return pc;
-  }, [localStream, user.id, sendMessage]);
-
-  // --- Screen Share Logic ---
 
   const startScreenShare = async () => {
     try {
-      const displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      const displayStream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: true,
+      });
       const screenTrack = displayStream.getVideoTracks()[0];
       screenTrackRef.current = screenTrack;
-
-      // Handle user clicking "Stop Sharing" in browser UI
       screenTrack.onended = () => {
         stopScreenShare();
       };
 
-      // Replace tracks for all peers
       peerConnections.current.forEach((pc) => {
-        const senders = pc.getSenders();
-        const videoSender = senders.find(s => s.track?.kind === 'video');
-        if (videoSender) {
-          videoSender.replaceTrack(screenTrack);
-        }
+        const videoSender = pc.getSenders().find((s) => s.track?.kind === 'video');
+        if (videoSender) videoSender.replaceTrack(screenTrack);
       });
 
-      // Signal update
       sendMessage({
         type: 'update-state',
         senderId: user.id,
-        payload: { id: user.id, isScreenSharing: true }
+        payload: { id: user.id, isScreenSharing: true },
       });
-      
-      return displayStream;
 
+      return displayStream;
     } catch (err) {
-      console.error("Screen share failed", err);
+      console.error('Screen share failed', err);
       return null;
     }
   };
@@ -325,99 +278,83 @@ export const useWebRTC = (
       screenTrackRef.current = null;
     }
 
-    // Revert to Avatar Track
     if (localStream) {
-        const avatarTrack = localStream.getVideoTracks()[0];
-        peerConnections.current.forEach((pc) => {
-          const senders = pc.getSenders();
-          const videoSender = senders.find(s => s.track?.kind === 'video');
-          if (videoSender && avatarTrack) {
-            videoSender.replaceTrack(avatarTrack);
-          }
-        });
+      const avatarTrack = localStream.getVideoTracks()[0];
+      peerConnections.current.forEach((pc) => {
+        const videoSender = pc.getSenders().find((s) => s.track?.kind === 'video');
+        if (videoSender && avatarTrack) videoSender.replaceTrack(avatarTrack);
+      });
     }
 
-    // Signal update
     sendMessage({
-        type: 'update-state',
-        senderId: user.id,
-        payload: { id: user.id, isScreenSharing: false }
+      type: 'update-state',
+      senderId: user.id,
+      payload: { id: user.id, isScreenSharing: false },
     });
   };
 
-  // --- Main Effect ---
-
   useEffect(() => {
-    if (!isConnected || !localStream) {
-      console.log('⏳ Waiting for WebSocket connection and local stream...', { isConnected, hasStream: !!localStream });
-      return;
-    }
+    if (!isConnected || !localStream) return;
 
-    // Small delay to ensure everything is ready
     const timer = setTimeout(() => {
-      console.log('🚀 Sending join message to room:', roomId);
-      // Send join message when connected
       sendMessage({
         type: 'join',
         senderId: user.id,
-        payload: { 
-            id: user.id, 
-            displayName: user.displayName, 
-            avatarConfig: user.avatarConfig, 
-            isMuted: false, 
-            isCameraOff: false,
-            isScreenSharing: false 
-        }
+        payload: {
+          id: user.id,
+          displayName: user.displayName,
+          avatarConfig: user.avatarConfig,
+          isMuted: false,
+          isCameraOff: false,
+          isScreenSharing: false,
+        },
       });
     }, 500);
 
     return () => {
       clearTimeout(timer);
-      console.log('👋 Leaving room:', roomId);
       sendMessage({ type: 'leave', senderId: user.id });
-      peerConnections.current.forEach(pc => pc.close());
+      peerConnections.current.forEach((pc) => pc.close());
       peerConnections.current.clear();
       peerStreams.current.clear();
     };
   }, [isConnected, roomId, user.id, localStream, sendMessage]);
 
-  // Handle local stream updates (Avatar only)
   useEffect(() => {
-    if (localStream && !screenTrackRef.current) {
-      console.log('🔄 Updating local stream for all peers:', localStream.getTracks().length);
-      peerConnections.current.forEach((pc, peerId) => {
-        const senders = pc.getSenders();
-        localStream.getTracks().forEach(track => {
-            const sender = senders.find(s => s.track?.kind === track.kind);
-            if (sender) {
-                console.log('🔄 Replacing track for peer:', peerId, track.kind);
-                sender.replaceTrack(track);
-            } else {
-                console.log('➕ Adding new track for peer:', peerId, track.kind);
-                pc.addTrack(track, localStream);
-            }
-        });
-        
-        // Force renegotiation to ensure stream is sent
-        if (pc.signalingState === 'stable') {
-          console.log('🔄 Creating offer to send updated stream to:', peerId);
-          pc.createOffer()
-            .then(offer => pc.setLocalDescription(offer))
-            .then(() => {
-              sendMessageRef.current?.({
-                type: 'offer',
-                senderId: user.id,
-                targetId: peerId,
-                payload: pc.localDescription
-              });
-            })
-            .catch(error => {
-              console.error('Error creating offer for stream update:', error);
-            });
-        }
-      });
-    }
-  }, [localStream]);
+    if (!localStream || screenTrackRef.current) return;
 
-  return { peers, chatMessages, reactions, sendChat, sendReaction, startScreenShare, stopScreenShare };
+    peerConnections.current.forEach((pc, peerId) => {
+      const senders = pc.getSenders();
+      localStream.getTracks().forEach((track) => {
+        const sender = senders.find((s) => s.track?.kind === track.kind);
+        if (sender) sender.replaceTrack(track);
+        else pc.addTrack(track, localStream);
+      });
+
+      if (pc.signalingState === 'stable') {
+        pc.createOffer()
+          .then((offer) => pc.setLocalDescription(offer))
+          .then(() => {
+            sendMessageRef.current({
+              type: 'offer',
+              senderId: user.id,
+              targetId: peerId,
+              payload: pc.localDescription,
+            });
+          })
+          .catch((error) => console.error('Failed to renegotiate stream', error));
+      }
+    });
+  }, [localStream, user.id]);
+
+  return {
+    peers,
+    chatMessages,
+    reactions,
+    sendChat,
+    sendReaction,
+    startScreenShare,
+    stopScreenShare,
+    isConnected,
+  };
 };

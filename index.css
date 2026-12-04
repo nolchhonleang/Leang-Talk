@@ -1,0 +1,235 @@
+/* App shell */
+#root {
+  min-height: 100dvh;
+  min-height: 100svh;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  min-height: 100svh;
+}
+
+/* Safe areas (notch / home indicator) */
+.pt-safe {
+  padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
+}
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+.px-safe {
+  padding-left: max(0.5rem, env(safe-area-inset-left, 0px));
+  padding-right: max(0.5rem, env(safe-area-inset-right, 0px));
+}
+
+/* Scrollbars */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Touch targets (mobile) */
+@media (max-width: 639px) {
+  .touch-target {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* App height */
+@supports (height: 100dvh) {
+  .app-shell {
+    height: 100dvh;
+    height: 100svh;
+    max-height: 100dvh;
+    max-height: 100svh;
+  }
+}
+
+/* ——— Welcome screen ——— */
+.welcome-page {
+  min-height: 100dvh;
+  min-height: 100svh;
+}
+
+.welcome-card {
+  max-height: calc(100dvh - 1rem);
+  max-height: calc(100svh - 1rem);
+}
+
+.welcome-preview-panel {
+  flex-shrink: 0;
+}
+
+.welcome-preview-box {
+  width: min(100%, 11rem);
+}
+
+@media (min-width: 380px) {
+  .welcome-preview-box {
+    width: min(100%, 14rem);
+  }
+}
+
+@media (min-width: 640px) {
+  .welcome-preview-box {
+    width: min(100%, 16rem);
+  }
+}
+
+@media (min-width: 1024px) {
+  .welcome-preview-box {
+    width: 100%;
+    max-width: 22rem;
+  }
+}
+
+/* Phone landscape: compact side-by-side */
+@media (orientation: landscape) and (max-height: 520px) {
+  .welcome-card {
+    flex-direction: row !important;
+    max-height: calc(100dvh - 0.5rem);
+    max-height: calc(100svh - 0.5rem);
+  }
+
+  .welcome-preview-panel {
+    width: 38% !important;
+    max-width: 220px;
+    border-bottom: none !important;
+    border-right: 1px solid rgb(241 245 249);
+    padding: 0.75rem !important;
+  }
+
+  .dark .welcome-preview-panel {
+    border-right-color: rgb(51 65 85);
+  }
+
+  .welcome-controls-panel {
+    width: 62% !important;
+    min-height: 0 !important;
+    padding: 0.75rem !important;
+  }
+
+  .welcome-preview-box {
+    width: 100% !important;
+    max-width: 160px;
+    margin-bottom: 0.5rem !important;
+  }
+
+  .welcome-scroll-content {
+    padding-bottom: 5.5rem !important;
+  }
+
+  .welcome-sticky-footer {
+    padding: 0.5rem 0.75rem !important;
+  }
+
+  .welcome-title {
+    font-size: 1.125rem !important;
+  }
+}
+
+/* ——— Video room ——— */
+.video-main {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.video-controls-dock {
+  flex-shrink: 0;
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+}
+
+.video-focus-layout {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.video-focus-stage {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.video-focus-strip {
+  flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+  .video-focus-strip {
+    max-height: min(30vh, 140px);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .video-focus-layout {
+    flex-direction: row !important;
+  }
+
+  .video-focus-stage {
+    height: 100% !important;
+    flex: 1 1 auto !important;
+  }
+
+  .video-focus-strip {
+    width: 9rem !important;
+    max-height: none !important;
+    height: 100% !important;
+    flex-direction: column !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    padding-bottom: 0.5rem !important;
+  }
+
+  .video-focus-strip > div {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+}
+
+.video-solo-tile {
+  max-height: min(52dvh, 28rem);
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .video-solo-tile {
+    max-height: min(70vh, 20rem);
+    aspect-ratio: 16 / 9 !important;
+  }
+}
+
+.video-invite-banner {
+  top: calc(3.25rem + env(safe-area-inset-top, 0px));
+}
+
+@media (min-width: 640px) {
+  .video-invite-banner {
+    top: 4rem;
+  }
+}
+
+/* Chat open: ensure input visible above keyboard area */
+.chat-panel {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.chat-form {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+/* Reduce motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
