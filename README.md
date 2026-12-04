@@ -4,10 +4,12 @@
 
 ### Real-time avatar video chat by Nol Chhonleang
 
-**Author:** [Nol Chhonleang](https://github.com/nolchhonleang) · **GitHub:** [@nolchhonleang](https://github.com/nolchhonleang)
+**GitHub profile:** [@nolchhonleang](https://github.com/nolchhonleang)  
+**Repository:** [nolchhonleang/Leang-Talk](https://github.com/nolchhonleang/Leang-Talk)
 
+[![Profile](https://img.shields.io/badge/GitHub-@nolchhonleang-181717?style=for-the-badge&logo=github)](https://github.com/nolchhonleang)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-leang--talk.onrender.com-0ea5e9?style=for-the-badge&logo=render&logoColor=white)](https://leang-talk.onrender.com)
-[![GitHub](https://img.shields.io/badge/GitHub-nolchhonleang%2FLeang--Talk-181717?style=for-the-badge&logo=github)](https://github.com/nolchhonleang/Leang-Talk)
+[![Repo](https://img.shields.io/badge/Repo-nolchhonleang%2FLeang--Talk-181717?style=for-the-badge&logo=github)](https://github.com/nolchhonleang/Leang-Talk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 [![Author](https://img.shields.io/badge/Author-Nol%20Chhonleang-0284c7?style=for-the-badge)](https://github.com/nolchhonleang)
 [![Version](https://img.shields.io/badge/Version-1.0.0-green?style=for-the-badge)](https://github.com/nolchhonleang/Leang-Talk/releases)
@@ -27,7 +29,7 @@
 
 ## Tags
 
-`Nol Chhonleang` · `nol-chhonleang` · `Leang-Talk` · `leang-talk` · `WebRTC` · `video-chat` · `avatar` · `face-tracking` · `MediaPipe` · `React` · `TypeScript` · `Vite` · `Capacitor` · `Android` · `WebSocket` · `open-source`
+`Nol Chhonleang` · `nolchhonleang` · `@nolchhonleang` · `nol-chhonleang` · `Leang-Talk` · `leang-talk` · `WebRTC` · `video-chat` · `avatar` · `face-tracking` · `MediaPipe` · `React` · `TypeScript` · `Vite` · `Capacitor` · `Android` · `WebSocket` · `open-source`
 
 Topics on GitHub:  
 [`nol-chhonleang`](https://github.com/topics/nol-chhonleang) · [`leang-talk`](https://github.com/topics/leang-talk) · [`webrtc`](https://github.com/topics/webrtc) · [`video-chat`](https://github.com/topics/video-chat) · [`face-tracking`](https://github.com/topics/face-tracking) · [`mediapipe`](https://github.com/topics/mediapipe) · [`react`](https://github.com/topics/react) · [`typescript`](https://github.com/topics/typescript)
@@ -210,15 +212,16 @@ Leang-Talk/
 
 ### Nol Chhonleang
 
-Software developer · Creator of **Leang-Talk**
+Software developer · Creator of **Leang-Talk**  
+GitHub: **[@nolchhonleang](https://github.com/nolchhonleang)**
 
-[![GitHub](https://img.shields.io/badge/GitHub-nolchhonleang-181717?style=for-the-badge&logo=github)](https://github.com/nolchhonleang)
+[![GitHub](https://img.shields.io/badge/GitHub-@nolchhonleang-181717?style=for-the-badge&logo=github)](https://github.com/nolchhonleang)
 [![Leang-Talk](https://img.shields.io/badge/Project-Leang--Talk-0ea5e9?style=for-the-badge)](https://github.com/nolchhonleang/Leang-Talk)
 [![Demo](https://img.shields.io/badge/Demo-Online-22c55e?style=for-the-badge)](https://leang-talk.onrender.com)
 
-Search tags: **Nol Chhonleang** · **nolchhonleang** · **Leang-Talk**
+Search tags: **Nol Chhonleang** · **@nolchhonleang** · **nolchhonleang** · **Leang-Talk**
 
-If this project helps you, star the repository — it helps others discover **Nol Chhonleang** and Leang-Talk.
+If this project helps you, star the repository — it helps others discover **Nol Chhonleang** (@nolchhonleang) and Leang-Talk.
 
 </div>
 
